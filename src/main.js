@@ -1,0 +1,389 @@
+import * as T from 'three'
+import { lobbyLight } from './lighting.js'
+import { createLobby } from './lobby.js'
+import { createView } from './view.js'
+import { homeContent } from './home.js'
+import { extractTime, Raid } from './raid.js'
+import { maps } from './maps.js'
+import { ammoCount, ammoGrades, buyAmmo, readAmmo, returnAmmo, selectAmmo } from './ammo.js'
+import { inStation, upper } from './station.js'
+import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items } from './progress.js'
+import { controls } from './input.js'
+import { Sounds } from './audio.js'
+import { HUD } from './hud.js'
+import * as panels from './panels.js'
+import { clockText, fmt } from './util.js'
+
+const $=selector=>document.querySelector(selector)
+const canvas=$('#scene'), home=$('#lobby'), overlay=$('#overlay'), hudEl=$('#hud'), loading=$('#loading')
+const toast=$('#toast')
+let toastTimer
+function notify(text) {
+  toast.textContent=text
+  toast.hidden=false
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>toast.hidden=true,2480)
+}
+let profile,storage=true,refund=0
+try {profile=readProfile(localStorage.getItem(profileKey),amount=>refund=amount)}
+catch {profile=readProfile();storage=false}
+function save(){
+  try{localStorage.setItem(profileKey,JSON.stringify(profile))}
+  catch{
+    if(storage)notify('浏览器已限制本地存储，本次进度仅在当前页面有效')
+    storage=false
+  }
+}
+
+function game(){
+  const touch=matchMedia('(pointer: coarse)').matches
+  const sounds=new Sounds(profile)
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  renderer.shadowMap.type=T.PCFShadowMap
+  const lobby=createLobby()
+  const light=lobbyLight()
+  let raid=null,view=null,hud=null,report=null
+  let screen='home',stack=[],then=0,accumulator=0,dirty=true
+  let quantity=30
+  const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
+  const running=()=>screen==='play'||browsing()
+  const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
+  function resize() {
+    const density=profile.quality==='low'?.83:profile.quality==='high'?Math.min(2,devicePixelRatio):
+      Math.max(.78,Math.min(devicePixelRatio,1.65,Math.sqrt(2350000/(innerWidth*innerHeight))))
+    renderer.setPixelRatio(density)
+    renderer.setSize(innerWidth,innerHeight,false)
+    renderer.shadowMap.enabled=profile.quality!=='low'
+    lobby.resize(innerWidth,innerHeight)
+    view?.resize(innerWidth,innerHeight)
+    hud?.resize()
+    dirty=true
+  }
+  function showHome(){
+    lobby.equip(profile.equipped,profile.gear)
+    home.innerHTML=homeContent(profile,maps[profile.map])
+    home.hidden=false
+  }
+  function renderPanel(){
+    const content={
+      stats:()=>panels.records(profile), help:()=>panels.guide(touch),
+      settings:()=>panels.settings(profile), maps:()=>panels.selectMap(profile),
+      pause:()=>panels.pause(raid), stash:()=>panels.stash(profile),
+      armory:()=>panels.armory(profile),
+      ammoShop:()=>panels.ammoShop(profile,quantity),
+      loot:()=>panels.inventoryPanel(raid,true), bag:()=>panels.inventoryPanel(raid,false),
+      map:()=>panels.tactical(raid), quit:()=>panels.confirmQuit(raid),
+      result:()=>panels.resultPanel(raid,report,profile)
+    }
+    const body=overlay.querySelector('.panel-body'),pos=body?.scrollTop
+    const focused=document.activeElement?.dataset.action
+    overlay.innerHTML=content[screen]()
+    if(body){
+      overlay.firstElementChild.style.animation='none'
+      if(focused)overlay.querySelector('[data-action="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})
+    }
+    if(pos)overlay.querySelector('.panel-body').scrollTop=pos
+    if(screen==='map')hud.radar.draw($('#big-map'),true)
+    if(browsing())updatePanelStatus()
+  }
+  function updatePanelStatus(){
+    const set=(selector,value)=>{
+      const el=$(selector)
+      if(el.textContent!==String(value))el.textContent=value
+    }
+    const danger=!hud.refs['blast-alert'].hidden
+    const hurt=raid.underFire>0
+    const evacuating=raid.extracting?'撤离 '+Math.max(0,extractTime-raid.extract).toFixed(1)+' 秒':'行动中'
+    set('#live-state',danger?'炮击预警':hurt?'正在受击':evacuating)
+    set('#live-hp',raid.player.health)
+    set('#live-time',clockText(raid.timeLeft))
+    overlay.classList.toggle('danger',danger||hurt)
+    if(screen==='loot'&&raid.searchDuration){
+      const left=raid.searchDuration-raid.opened.scan
+      set('#scan-time',(Math.ceil(left*10)/10).toFixed(1)+' 秒')
+    }
+  }
+  function setScreen(name){
+    const wasRunning=running()
+    screen=name
+    input.reset()
+    if(name!=='play')input.release()
+    dirty=true
+    const dialog=name!=='home'&&name!=='play'
+    overlay.hidden=!dialog
+    overlay.classList.toggle('live',browsing())
+    overlay.classList.remove('danger')
+    home.inert=dialog
+    hudEl.inert=dialog
+    hudEl.hidden=!raid||name==='result'
+    document.body.dataset.screen=screen
+    if(dialog){
+      overlay.innerHTML=''
+      renderPanel()
+    }else{
+      overlay.innerHTML=''
+      if(name==='home')showHome()
+      if(name==='play'){
+        toast.hidden=true
+        canvas.focus({preventScroll:true})
+        input.lock()
+        if(!wasRunning){
+          then=0
+          accumulator=0
+        }
+      }
+    }
+  }
+  function open(name){
+    if(name==='map')raid.mapLayer=inStation(raid.player)?(upper(raid.player)?2:1):0
+    stack.push(screen)
+    setScreen(name)
+  }
+  function back(){
+    if(screen==='result'||screen==='home')return
+    if(screen==='loot')raid.closeLoot()
+    setScreen(stack.pop()||(raid?'play':'home'))
+  }
+  function releaseRaid() {
+    view?.dispose()
+    hudEl.innerHTML=''
+    view=raid=hud=report=null
+    stack=[]
+  }
+  function chooseWeapon(id){
+    const supplies=id===pistol.id&&canClaimPistol(profile)&&!ammoCount(profile.ammunition)
+    if(!equip(profile,id))return
+    save()
+    showHome()
+    notify('已装备'+kits[id].name+(supplies?'，获赠 '+pistol.charge+' 发白弹':''))
+  }
+  function start(){
+    const unarmed=!profile.owned[profile.equipped]
+    if(unarmed||!ammoCount(profile.ammunition)){
+      if(raid){
+        releaseRaid()
+        setScreen('home')
+      }
+      if(unarmed)return canClaimPistol(profile)?chooseWeapon(pistol.id):open('stash')
+      open('ammoShop')
+      return notify('没有子弹，可免费领取白弹')
+    }
+    sounds.play({type:'start'})
+    releaseRaid()
+    home.hidden=true
+    light.release()
+    raid=new Raid(profile)
+    view=createView(raid)
+    hud=new HUD(hudEl,raid,touch)
+    resize()
+    setScreen('play')
+  }
+  function handle(e){
+    sounds.play(e)
+    view.event(e)
+    hud.event(e)
+    if(e.type==='loot'&&!raid.result)open('loot')
+    if(!raid.result&&(
+      screen==='loot'&&e.type==='found'||
+      screen==='bag'&&(e.type==='hurt'||e.type==='healed'||e.type==='charged')||
+      screen==='map'&&e.type==='powered'
+    ))renderPanel()
+    if(e.type==='healed'){
+      profile.meds=raid.player.meds
+      save()
+    }
+    if(e.type==='fire'||e.type==='charged'){
+      profile.ammunition=readAmmo(raid.ammunition)
+      save()
+    }
+    if(e.type==='result'){
+      toast.hidden=true
+      report=settle(profile,raid)
+      save()
+      stack=[]
+      setScreen('result')
+    }
+  }
+  function action(name) {
+    if(name==='zoom'||name==='zoomIn'||name==='zoomOut'){
+      raid?.changeZoom(name==='zoom'?0:name==='zoomIn'?1:-1)
+      return
+    }
+    if(name==='back')return back()
+    if(name==='start'||name==='retry')return start()
+    if(name==='home'){
+      releaseRaid()
+      setScreen('home')
+      return
+    }
+    if(['settings','help','stash','armory','ammoShop','maps','stats','map','bag','pause','quit'].includes(name))return open(name)
+    if(name==='abandon'){
+      raid.finish('abandon')
+      raid.events.splice(0).forEach(handle)
+      return
+    }
+    if(name==='full'){
+      const call=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+      call.catch(()=>notify('当前窗口不能全屏，可在普通窗口中继续游戏'))
+      return
+    }
+    if(name==='sound'){
+      profile.sound=!profile.sound
+      sounds.enable();sounds.level()
+      save();showHome()
+      return
+    }
+    if(name==='all'){
+      if(!raid.opened.items.length&&raid.searchDuration)return
+      const before=raid.bag.length
+      const done=raid.takeAll()
+      const taken=raid.bag.length-before
+      if(taken)sounds.play({type:'pickup'})
+      if(done){
+        back()
+        if(taken)hud.message('已收取 '+taken+' 件物资')
+        return
+      }
+      if(raid.opened.items.length)notify('剩余空间不足，点击背包中的物品可以放回')
+      return renderPanel()
+    }
+    const [verb,key,level]=name.split('-')
+    const i=Number(key)
+    if(verb==='amount')quantity=i
+    if(verb==='rounds'){
+      const amount=Number(level)
+      if(!buyAmmo(profile,i,amount))return
+      notify('已补充 '+amount+' 发'+ammoGrades[i].name+'，出战时优先使用')
+    }
+    if(verb==='refund'){
+      if(!returnAmmo(profile,i))return
+      notify('已退回全部'+ammoGrades[i].name)
+    }
+    if(verb==='prefer'&&!selectAmmo(profile.ammunition,i))return
+    if(verb==='load'){
+      if(raid.action)return notify('请等'+raid.action.label+'完成后再切换')
+      if(raid.startAction('reload',i))back()
+      return
+    }
+    if(verb==='map') {
+      profile.map=i
+      save();back()
+      return
+    }
+    if(verb==='quality') {
+      profile.quality=key
+      resize()
+    }
+    if(verb==='toggle') {
+      profile[key]=!profile[key]
+      sounds.enable();sounds.level()
+    }
+    if(verb==='equip')chooseWeapon(i)
+    if(verb==='medkit'&&!buyMedkit(profile))return
+    if(verb==='armor'){
+      const repair=profile.gear[key].level===Number(level)
+      if(!buyArmor(profile,key,Number(level)))return
+      notify((repair?'已修复':'已穿戴')+level+' 级'+armor[key].name)
+    }
+    if(verb==='buy'&&buy(profile,i))notify(upgrades[i].name+'已升至 Lv.'+(profile.levels[i]+1))
+    if(verb==='sell'){
+      const earned=sell(profile,key==='all'?-1:i)
+      if(earned)notify('已出售物资，获得 '+fmt(earned)+' 行动币')
+    }
+    if(verb==='take'){
+      const item=items[raid.opened.items[i]]
+      if(!raid.take(i)){
+        const free=raid.capacity-raid.used,need=item.w*item.h
+        notify(free<need?item.name+'需要 '+need+' 格，背包还剩 '+free+' 格':'没有足够的连续空格，请先放回一件大物资')
+      }else sounds.play({type:'pickup'})
+    }
+    if(verb==='swap'||verb==='drop'){
+      raid.drop(i)
+      if(verb==='drop')notify('物资已放到脚下')
+    }
+    if(verb==='track'){
+      const e=[raid.world.lever,...raid.world.exits].find(a=>a.code===key)
+      raid.waypoint={x:e.x,y:e.y||0,z:e.z,exit:e.code}
+      if(e!==raid.world.lever)raid.mapLayer=0
+    }
+    if(verb==='layer')raid.mapLayer=i
+    if(name==='unpin')raid.waypoint=null
+    if(['quality','toggle','buy','sell','armor','medkit','rounds','refund','prefer'].includes(verb)){
+      save()
+      if(!raid)showHome()
+    }
+    renderPanel()
+  }
+
+  document.addEventListener('click',e=>{
+    if(e.target.id==='big-map') {
+      const rect=e.target.getBoundingClientRect()
+      hud.radar.setTarget((e.clientX-rect.x)/rect.width,(e.clientY-rect.y)/rect.height)
+      renderPanel()
+      return
+    }
+    const button=e.target.closest('button[data-action]')
+    if(!button||button.disabled)return
+    sounds.enable()
+    const id=button.dataset.action
+    if(!['start','sound','take','all','retry'].includes(id))sounds.play({type:'click'})
+    action(id)
+  })
+  overlay.addEventListener('input',e=>{
+    const k=e.target.name
+    if(k!=='sensitivity'&&k!=='volume')return
+    profile[k]=Number(e.target.value)
+    e.target.nextElementSibling.textContent=profile[k]
+    sounds.level()
+    save()
+  })
+  document.addEventListener('fullscreenchange',()=>{
+    if(!raid)showHome()
+    resize()
+  })
+  window.addEventListener('resize',resize)
+  const dt=1/60
+  function frame(now){
+    requestAnimationFrame(frame)
+    const elapsed=then?Math.min(.14,(now-then)/1000):0
+    then=now
+    if(!dirty&&!running()&&screen!=='home')return
+    dirty=false
+    if(view){
+      if(running()){
+        accumulator+=elapsed
+        const prev=Math.floor(raid.extract)
+        while(accumulator>=dt&&running()) {
+          raid.step(dt,screen==='play'?input.consume(dt):{browsing:true})
+          accumulator-=dt
+          for(const event of raid.events)handle(event)
+          raid.events.length=0
+        }
+        if(Math.floor(raid.extract)>prev)sounds.play({type:'tick'})
+      }
+      view.update(elapsed,profile.shake)
+      hud.update(view.camera,profile.hints)
+      if(browsing())updatePanelStatus()
+      view.draw(renderer)
+    } else {
+      lobby.update(now/1000,elapsed)
+      if(profile.quality==='low'||touch&&profile.quality!=='high')renderer.render(lobby.scene,lobby.camera)
+      else light.draw(renderer,lobby)
+    }
+  }
+  resize()
+  setScreen('home')
+  if(refund){
+    save()
+    notify('护盾升级已退回 '+fmt(refund)+' 行动币')
+  }
+  frame(0)
+  loading.hidden=true
+  if(!storage)notify('浏览器限制了本地存储，本次进度仅在当前页面有效')
+}
+
+try{game()}catch(error){
+  console.error(error)
+  loading.hidden=false
+  loading.querySelector('p').textContent='无法加载三维画面，请用支持 WebGL 2 的浏览器打开游戏，并启用图形加速。'
+}

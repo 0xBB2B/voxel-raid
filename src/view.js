@@ -1,0 +1,374 @@
+import * as T from 'three'
+import { atmosphere, Blocks, group, shade, glow, disposeTree, tint } from './blocks.js'
+import { warden } from './warden.js'
+import { pulseModel } from './hero.js'
+import { pistol } from './progress.js'
+import { buildEnvironment } from './environment.js'
+import { crate } from './scenery.js'
+import { blastRadius, emptyCache } from './raid.js'
+import { clamp, ease, mix, random, pick } from './util.js'
+
+function drone(parent) {
+  const node=group(parent)
+  const body=group(node)
+  const b=new Blocks(15)
+  const gunmetal=0x212935, trim=0x141924, accent=0xd4462e, plate=0x586069
+  b.box(0,-.31,0,1.07,.69,.86,gunmetal)
+  b.box(0,.27,0,.99,.17,.87,accent)
+  b.box(0,.41,0,.78,.09,.62,plate)
+  b.box(0,.02,.43,1.05,.28,.1,trim)
+  b.box(0,.074,.51,.79,.146,.08,0xff3a22,-1.5)
+  b.box(0,.09,.56,.19,.119,.035,0xffcf76,-1.37)
+  b.box(0,-.28,.46,.44,.19,.13,plate)
+  b.box(0,-.245,.55,.28,.09,.053,0x262a32)
+  for(const s of [-1,1]){
+    b.box(.394*s,-.28,.38,.25,.34,.27,accent)
+    b.box(.386*s,-.16,.53,.13,.08,.02,0xffd5a3)
+    b.box(.59*s,-.18,0,.31,.37,.51,trim)
+    b.box(.789*s,-.29,0,.28,.62,.59,plate)
+    b.box(.79*s,-.04,0,.29,.14,.6,accent)
+    b.box(.79*s,-.36,0,.23,.12,.46,trim)
+    b.box(.79*s,-.432,0,.16,.08,.26,0xff5518,-1.4)
+    b.box(.5*s,.37,-.06,.098,.36,.095,gunmetal)
+    b.box(.5*s,.71,-.06,.112,.11,.112,0xff5842,-1.12)
+  }
+  b.box(0,-.41,0,.58,.14,.59,trim)
+  b.box(0,-.51,0,.42,.1,.42,0xff4720,-1.3)
+  b.box(0,.04,-.51,.55,.13,.23,0xb82917)
+  const base=b.mesh(body,false,true)
+  const flash=new T.Mesh(base.geometry,new T.MeshBasicMaterial({color:0xffc997,transparent:true,depthWrite:false}))
+  body.add(flash)
+  const eye=glow(body,0,.15,.6,1.3,0xff1e05,.46)
+  const engine=glow(body,0,-.56,0,.92,0xfe5718,.42)
+  const shadow=shade(node,0,.002,0,2.28,1.88,.48)
+  return (e,t)=>{
+    node.visible=e.hp>0
+    if(!node.visible)return
+    node.position.set(e.x,0,e.z)
+    body.position.y=e.y
+    shadow.position.y=e.base+.002
+    body.rotation.set(.033*Math.cos(t*3.4),Math.PI-e.heading,Math.sin(t*3.72+e.phase)*.055,'YXZ')
+    eye.material.opacity=.43+e.wind*.52
+    eye.scale.setScalar(1.17+e.wind*1.6)
+    flash.visible=e.flash>0
+    flash.material.opacity=e.flash*7
+    flash.material.depthFunc=T.LessEqualDepth
+    shadow.material.opacity=.65-e.y*.12
+    engine.material.opacity=.48+Math.cos(t*23)*.12
+  }
+}
+
+function supply(scene,c) {
+  const node=group(scene,c.x,c.y,c.z)
+  const b=new Blocks()
+  const box=c.kind==='case'||c.kind==='safe',safe=c.kind==='safe'
+  if(box) {
+    crate(b,0,0,0,1.08,0,safe)
+  } else {
+    const color=c.kind==='elite'?0xe09b28:c.kind==='drop'?0x637654:0x434950
+    b.box(0,.03,0,.85,.36,.6,color,16)
+    b.box(0,.35,0,.77,.16,.54,tint(color,1.4),16)
+    for(const s of [-1,1]) b.box(s*.23,.01,0,.113,.51,.62,0x1d232a)
+    b.box(0,.22,0,.29,.08,.61,0x6fffb6,-1)
+  }
+  const closed=b.mesh(node,box,true)
+  let opened
+  shade(node,0,.002,0,box?1.92:1.36,box?1.34:.97,.65)
+  const light=glow(node,0,box?.78:.48,0,1.67,safe?0xffb838:0xffcb62,.28)
+  const ring=new Blocks()
+  for(const s of [-1,1])for(const j of [-1,1]){
+    ring.box(s*.62,.028,j*.521,.32,.022,.04,0xffca39,-1)
+    ring.box(s*.76,.028,j*.376,.04,.022,.295,0xffca39,-1)
+  }
+  const trim=ring.mesh(node,false,false)
+  return t=>{
+    const empty=emptyCache(c)
+    node.visible=box||!empty
+    if(box&&c.opened&&!opened){
+      const lid=new Blocks()
+      crate(lid,0,0,0,1.08,0,safe,true)
+      opened=lid.mesh(node,false,true)
+      closed.visible=false
+    }
+    light.visible=trim.visible=!empty
+    light.material.opacity=.31+Math.sin(t*3)*.12
+  }
+}
+
+function handsView(kit) {
+  const scene=new T.Scene()
+  const camera=new T.PerspectiveCamera(59,1,.008,10)
+  const light=new T.DirectionalLight(0xffecd0,2.99)
+  light.position.set(-2,4,-3)
+  const amb=new T.HemisphereLight(0xe2f2ff,0xbeb9ac,2.08)
+  scene.add(light,amb)
+  const node=group(scene)
+  const model=group(node)
+  model.rotation.y=-Math.PI/2
+  model.scale.setScalar(.037)
+  const compact=kit===pistol
+  pulseModel(model,kit.id,true)
+  const b=new Blocks(2)
+  b.box(-7.73,-3.58,.44,4.37,3.66,4.85,0x2b3737)
+  for(let i=0;i<4;i++)b.box(-9.2+i,-2.31,2.67,.87,3.05,1.23,0x363b36)
+  b.box(-7.72,-3.78,1.19,4.66,1.26,4.78,0x151f27)
+  b.at(-7.9,-3.54,1.14,-.69,0,-.88,p=>{
+    p.box(0,-12,0,4.66,12,5.22,0x555f3e)
+    p.box(0,-4.28,0,4.72,1.57,5.27,0x252e2b)
+    p.box(0,-2.38,0,4.7,.45,5.26,0xeb7616)
+  })
+  if(compact){
+    b.mesh(model,false,false).position.set(8.84,-1.05,0)
+    const glove=new Blocks(2)
+    glove.box(3.51,-6.38,-.82,4.27,4.32,4.56,0x252f2b)
+    glove.mesh(model,false,false)
+  }else{
+    b.box(7.3,-4.68,-.82,4.27,4.32,4.56,0x252f2b)
+    b.mesh(model,false,false)
+  }
+  const flash=glow(model,compact?-10:-17,.33,0,compact?6.8:10.42,compact?0x74ebff:0xffb139,.92)
+  const blast=new Blocks()
+  blast.box(-17.71,-.25,0,2.14,1.16,1.16,0xffe396,-1.4)
+  blast.box(-19.66,.05,0,2.72,.54,.54,0xffaa37,-1.29)
+  const flare=blast.mesh(model,false,false)
+  if(compact)flare.position.x=7
+  let recoil=0
+  return { scene,camera, fire(){recoil=[1,.78,1.61,.86][kit.id]}, update(p,action,dt,shake) {
+    node.visible=kit.id!==2||p.aim<.86
+    const sway=shake?Math.min(1,p.speed*.19)*(1-p.aim*.8):0
+    const f=action?Math.sin(action.t/action.duration*Math.PI):0
+    const reload=action?.type==='reload'?f:0
+    const other=action&&action.type!=='reload'?f:0
+    const offset=clamp(.216*camera.aspect,.126,.286)
+    const narrow=clamp((1.3-camera.aspect)*.86,0,.78)
+    node.position.set(mix(offset,0,p.aim)+Math.sin(p.walk)*sway*.018+reload*.096,
+      mix(-.265-.23*narrow,compact?-.14:-.1674,p.aim)+Math.cos(p.walk*2)*sway*.016-.17*f+.011*recoil,
+      mix(-.687-.225*narrow,-.683-.18*narrow,p.aim)+.056*recoil+.075*f)
+    node.rotation.set(recoil*.064-mix(.039+.08*narrow,0,p.aim)+.37*reload-.78*other,
+      (.18-.096*narrow)*(1-p.aim)+.017*sway*Math.sin(p.walk),-.04*(1-p.aim)+reload*.97-.23*other,'YXZ')
+    flare.visible=flash.visible=recoil>.48
+    flash.material.opacity=recoil
+    recoil=ease(recoil,0,15,dt)
+  }}
+}
+
+function effects(scene) {
+  const rand=random(917)
+  const sparks=[]
+  const pools=[]
+  const geo=new T.BoxGeometry(1,1,1)
+  const palette=[0xffc143,0xfff7bb,0xff7234,0x252f35,0x60fff9,0xff3920,0xe49cff].map(c=>new T.MeshBasicMaterial({color:c}))
+  function acquire(position,size,life,idx) {
+    const node=pools.pop()||new T.Mesh(geo,palette[idx])
+    node.material=palette[idx]
+    node.scale.setScalar(size);node.position.copy(position)
+    node.rotation.set(0,0,0)
+    scene.add(node)
+    const fx={node,v:new T.Vector3(),life,size}
+    sparks.push(fx)
+    return fx
+  }
+  function burst(point,n) {
+    for(let j=0;j<n;j++) {
+      const size=(n>12?.16:.065)*(.4+rand())
+      const fx=acquire(point,size,.18+rand()*.39,pick(rand,[0,1,2,3,3]))
+      fx.v.set((rand()-.5)*6,rand()*4,(rand()-.5)*6)
+    }
+  }
+  const zAxis=new T.Vector3(0,0,1),direction=new T.Vector3()
+  function trace(start,end,width,life,color,clearance=0){
+    const length=direction.subVectors(end,start).length()-clearance
+    if(length<=0)return
+    const beam=acquire(start,width,life,color)
+    direction.normalize()
+    beam.node.position.addScaledVector(direction,length*.5)
+    beam.node.scale.z=length
+    beam.node.quaternion.setFromUnitVectors(zAxis,direction)
+    beam.fixed=true
+  }
+  function circle(inner,outer,color){
+    const material=new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,side:T.DoubleSide})
+    const mesh=new T.Mesh(new T.RingGeometry(inner,outer,64),material)
+    mesh.rotation.x=-Math.PI/2
+    scene.add(mesh)
+    return mesh
+  }
+  const zones=[],flashes=[],shells=[]
+  function targets(raid){
+    let count=0
+    for(const target of raid.blastTargets()){
+      if(!zones[count]){
+        const fill=circle(0,blastRadius,0xff2518)
+        const rim=circle(blastRadius-.15,blastRadius,0xff4928)
+        const pulse=circle(.95,1,0xffc07c)
+        zones.push({fill,rim,pulse})
+      }
+      const {fill,rim,pulse}=zones[count++]
+      const t=raid.elapsed*2.5%1
+      for(const mesh of [fill,rim,pulse]){
+        mesh.visible=true
+        mesh.position.set(target.x,target.y-.145,target.z)
+      }
+      fill.material.opacity=.16+.09*Math.sin(t*6.28)
+      rim.material.opacity=.97
+      pulse.material.opacity=.88*(1-t)
+      pulse.scale.setScalar(blastRadius*t)
+    }
+    for(;count<zones.length;count++){
+      const {fill,rim,pulse}=zones[count]
+      fill.visible=rim.visible=pulse.visible=false
+    }
+  }
+  function explode(point){
+    let fx=flashes.find(f=>f.life<=0)
+    if(!fx){
+      fx={wave:circle(.9,1,0xffab48),flash:glow(scene,0,0,0,3.5,0xff8028,1)}
+      flashes.push(fx)
+    }
+    fx.life=.42
+    fx.wave.position.copy(point)
+    fx.flash.position.copy(point)
+    for(let i=0;i<42;i++){
+      const piece=acquire(point,.08+rand()*.24,.28+rand()*.45,pick(rand,[0,1,2,2,3,5]))
+      const angle=rand()*Math.PI*2,speed=2+rand()*7
+      piece.v.set(Math.cos(angle)*speed,rand()*6,Math.sin(angle)*speed)
+    }
+  }
+  function shell(){
+    const obj=group(scene)
+    for(let i=0;i<5;i++){
+      const block=new T.Mesh(geo,palette[i===0?1:i<3?2:5])
+      block.position.z=-i*.36
+      block.scale.setScalar(.35-i*.06)
+      obj.add(block)
+    }
+    glow(obj,0,0,0,2.3,0xff5510,1)
+    return obj
+  }
+  return {
+    event(e,camera) {
+      if(e.type==='fire'){
+        if(e.hit||e.point.y<2)burst(e.point,e.kill?29:5)
+        const start=new T.Vector3(.19,-.13,-.9).applyQuaternion(camera.quaternion).add(camera.position)
+        trace(start,e.point,e.kit===2?.055:.025,.06,e.kit===2?6:e.kit===1?4:1)
+      }
+      if(e.type==='impact'){
+        if(e.origin)trace(e.origin,e.point,.015,.095,2,e.hit?1.2:0)
+        if(!e.hit)burst(e.point,4)
+      }
+      if(e.type==='explosion')explode(e.point)
+    },
+    tick(dt,raid) {
+      for(let j=sparks.length-1;j>=0;j--){
+        const fx=sparks[j]
+        fx.life-=dt
+        if(fx.life<=0) {
+          scene.remove(fx.node)
+          pools.push(fx.node)
+          sparks.splice(j,1)
+        }else if(!fx.fixed) {
+          fx.v.y-=dt*11
+          fx.node.position.addScaledVector(fx.v,dt)
+          fx.node.rotation.y+=dt*5
+          fx.node.scale.setScalar(Math.min(1,fx.life*7)*fx.size)
+        }
+      }
+      targets(raid)
+      for(const fx of flashes){
+        if(fx.life<=0)continue
+        fx.life-=dt
+        const t=Math.max(0,fx.life/.42)
+        fx.wave.visible=fx.flash.visible=t>0
+        fx.wave.scale.setScalar(blastRadius*(1-t*t))
+        fx.wave.material.opacity=t
+        fx.flash.scale.setScalar(2+4*(1-t))
+        fx.flash.material.opacity=t*t
+      }
+      let count=0
+      for(const shot of raid.shots)if(shot.target){
+        const obj=shells[count++]??=shell()
+        obj.visible=true
+        obj.position.copy(shot)
+        obj.quaternion.setFromUnitVectors(zAxis,direction.copy(shot.v))
+        obj.rotateZ(raid.elapsed*12)
+      }
+      for(;count<shells.length;count++)shells[count].visible=false
+    },
+    dispose(){geo.dispose();palette.forEach(m=>m.dispose())}
+  }
+}
+
+export function createView(raid) {
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1,.055,230)
+  const {sun,sky}=atmosphere(scene,{winter:raid.map.winter})
+  sun.shadow.autoUpdate=false
+  const environment=buildEnvironment(scene,raid.world)
+  const hands=handsView(raid.kit),fx=effects(scene)
+  const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite):drone(scene))
+  const crates=[]
+  let lastShadowX=Infinity,lastShadowZ=Infinity
+  const rng=random(7471)
+  let snow
+  if(raid.map.winter){
+    const b=new Blocks()
+    for(let i=0;i<640;i++){
+      const s=.017+rng()*.041
+      b.box((rng()-.5)*32,rng()*19,(rng()-.5)*32,s,s,s,0xf1fcff,-1)
+    }
+    snow=b.mesh(scene,false,false)
+  }
+  return {
+    scene,camera,sun,
+    resize(w,h){
+      hands.camera.aspect=camera.aspect=w/h
+      hands.camera.fov=59+26*clamp(1-w/h,0,.66)
+      hands.camera.updateProjectionMatrix()
+      camera.updateProjectionMatrix()
+      lastShadowX=Infinity
+    },
+    event(e) {
+      if(e.type==='fire')hands.fire()
+      fx.event(e,camera)
+    },
+    update(dt,shake){
+      const p=raid.player,t=raid.elapsed
+      const bob=shake?Math.min(p.speed*.2,1)*(1-p.aim*.81):0
+      const shakeFactor=shake?raid.underFire:0
+      const aspect=camera.aspect
+      const fov=raid.fieldOfView(aspect<.85?85:72)+(p.sprint?Math.min(4,p.speed*.55):0)
+      if(fov!==camera.fov){camera.fov=fov;camera.updateProjectionMatrix()}
+      const eye=raid.eye
+      camera.position.set(eye.x,eye.y+Math.sin(p.walk*2)*bob*.03,eye.z)
+      camera.rotation.set(p.pitch+Math.sin(t*36)*shakeFactor*.018,-p.yaw,-p.lean*.153+Math.sin(p.walk)*.006*bob+Math.sin(t*47)*shakeFactor*.022,'YXZ')
+      camera.updateMatrixWorld()
+      if(Math.abs(lastShadowX-p.x)>5||Math.abs(lastShadowZ-p.z)>5){
+        lastShadowX=Math.round(p.x);lastShadowZ=Math.round(p.z)
+        sun.position.set(lastShadowX-27,44,lastShadowZ+23)
+        sun.target.position.set(lastShadowX,0,lastShadowZ)
+        sun.shadow.needsUpdate=true
+      }
+      sky.position.copy(camera.position)
+      const pull=raid.action?.type==='pull'?raid.action.t/raid.action.duration:0
+      environment(t,p.yaw,raid.extracting,dt,raid.powered,pull)
+      if(snow)snow.position.set(p.x+Math.sin(t*.7),-2-(t*1.61)%7,p.z)
+      enemies.forEach((fn,i)=>fn(raid.enemies[i],t))
+      while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
+      crates.forEach(fn=>fn(t))
+      hands.update(p,raid.action,dt,shake)
+      fx.tick(dt,raid)
+    },
+    draw(renderer){
+      renderer.render(scene,camera)
+      renderer.autoClear=false
+      renderer.clearDepth()
+      renderer.render(hands.scene,hands.camera)
+      renderer.autoClear=true
+    },
+    dispose(){
+      sun.shadow.dispose()
+      disposeTree(scene)
+      disposeTree(hands.scene)
+      fx.dispose()
+    }
+  }
+}
