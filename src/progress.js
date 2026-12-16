@@ -12,8 +12,14 @@ export const items = [
   {name:'量子芯片', price:2680, tier:3, art:'chip', w:1,h:1},
   {name:'紫晶样本', price:3490, tier:3, art:'crystal', w:1,h:2},
   {name:'应急金条', price:5880, tier:4, art:'bullion', w:2,h:1},
-  {name:'日曜核心', price:8800, tier:5, art:'core', w:2,h:2}
+  {name:'日曜核心',price:0,tier:5,art:'core',w:2,h:2,category:'能源装置',accent:'#ffb544',story:'曾为矿场的地下升降机供电。外环已经停摆，中央的日轮仍在缓缓转动。'},
+  {name:'深潮之泪',price:0,tier:5,art:'tide',w:1,h:1,category:'海蓝宝石',accent:'#53ddff',story:'从干涸的海沟里寻回的蓝晶。转动银色托架，晶面会映出一层层潮线。'},
+  {name:'赤砂之心',price:0,tier:5,art:'heart',w:1,h:1,category:'心形珠宝',accent:'#ff6185',story:'红砂矿脉深处的双生结晶。两块晶体在高温下相融，留下了一道金色的缝。'},
+  {name:'曙光王冠',price:0,tier:5,art:'crown',w:2,h:1,category:'古代金器',accent:'#ffd569',story:'由八座金色尖塔围成的礼冠。每座塔都镶着一颗祖母绿，指向失落城邦的八座城门。'},
+  {name:'霜谷复苏仪',price:0,tier:5,art:'pulse',w:1,h:2,category:'救援仪器',accent:'#73efba',story:'霜谷救援队留在雪线上的设备。老式屏幕里，还能看见最后一次搜救留下的绿色波形。'}
 ]
+export const isRelic=id=>items[id]?.tier===5
+export const relicIds=items.flatMap((_,id)=>isRelic(id)?[id]:[])
 export const tiers = [
   ['白','#e0e9ef',.55],['绿','#60e2a2',.95],['蓝','#66bbff',1.45],
   ['紫','#cd8bff',2.1],['黄','#ffc83d',2.95],['红','#ff635d',4.2]
@@ -32,12 +38,14 @@ export const upgrades = [
   {name:'脉冲增幅',icon:'bolt',stat:'提升武器伤害',values:[0,3,7,11],prices:[4000,9600,16800]}
 ]
 export const worth = list => list.reduce((sum,id)=>sum+items[id].price,0)
-export const byValue = (a,b)=>items[b].price-items[a].price
+export const byValue = (a,b)=>items[b].tier-items[a].tier||items[b].price-items[a].price
 export const occupied = list=>list.reduce((n,id)=>n+items[id].w*items[id].h,0)
 export const columns=4
+export const secureColumns=2
+export const secureCapacity=secureColumns*secureColumns
 
 // 优先排大件，两格物资可旋转。回溯时跳过已经排查过的空位组合。
-export function pack(list,capacity){
+export function pack(list,capacity,cols=columns){
   if(occupied(list)>capacity)return null
   const order=list.map((id,index)=>({...items[id],index})).sort((a,b)=>b.w*b.h-a.w*a.h)
   const layout=[],failed=new Set()
@@ -49,10 +57,10 @@ export function pack(list,capacity){
     const shapes=w===h?[[w,h]]:[[w,h],[h,w]]
     for(const [width,height] of shapes) {
       for(let pos=0;pos<capacity;pos++){
-        const col=pos%columns,row=Math.floor(pos/columns)
-        if(col+width>columns||pos+width+(height-1)*columns>capacity)continue
+        const col=pos%cols,row=Math.floor(pos/cols)
+        if(col+width>cols||pos+width+(height-1)*cols>capacity)continue
         let mask=0
-        for(let k=0;k<height;k++)mask|=((1<<width)-1)<<(pos+k*columns)
+        for(let k=0;k<height;k++)mask|=((1<<width)-1)<<(pos+k*cols)
         if(mask&used)continue
         layout[index]={col,row,w:width,h:height}
         if(place(i+1,used|mask))return true
@@ -65,15 +73,19 @@ export function pack(list,capacity){
 }
 
 const itemPools=tiers.map((_,t)=>items.flatMap((item,id)=>item.tier===t?[id]:[]))
-export function generateLoot(rng,kind,winter) {
+// 按红、金、紫、蓝、绿的顺序比较累计概率，余下为白色。
+const easyLoot=[0,.005,.065,.24,.62]
+const hardLoot=[.004,.10,.31,.60,.86]
+export function generateLoot(rng,kind,hard) {
   const premium=kind==='safe'||kind==='elite'
-  const n=kind==='patrol'?1:premium?3:(rng()<.4?3:2)
+  const n=kind==='patrol'?1:premium?3:(rng()<(hard?.65:.25)?3:2)
+  const [red,gold,purple,blue,green]=hard?hardLoot:easyLoot
   const list=[]
   for(let i=0;i<n;i++){
-    const roll=rng()*(winter?.8:1)
-    let tier=roll<.007?5:roll<.032?4:roll<.108?3:roll<.295?2:roll<.65?1:0
-    if(premium && !i) tier=roll<.085?5:roll<.32?4:3
-    if(kind==='elite' && i===1) tier=roll<.17?5:4
+    const roll=rng()
+    let tier=roll<red?5:roll<gold?4:roll<purple?3:roll<blue?2:roll<green?1:0
+    if(premium && !i)tier=hard?(roll<.012?5:roll<.34?4:3):(roll<.025?4:3)
+    if(kind==='elite' && i===1)tier=hard?(roll<.015?5:4):Math.max(2,tier)
     if(kind==='patrol' && tier===0) tier=1
     list.push(pick(rng,itemPools[tier]))
   }
@@ -111,7 +123,7 @@ export function buyMedkit(p){
 }
 export function newProfile() {
   return {money:2500, xp:0, meds:0, equipped:0, owned:kits.map(k=>k.id===0), levels:[0,0], stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
-    ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', hints:true, shake:true}
+    ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', hints:true, shake:true}
 }
 export function readProfile(data,onRefund){
   const fresh=newProfile()
@@ -129,6 +141,7 @@ export function readProfile(data,onRefund){
   if(['auto','high','low'].includes(raw.quality))fresh.quality=raw.quality
   if(Number.isInteger(raw.meds))fresh.meds=clamp(raw.meds,0,medkit.limit)
   fresh.ammunition=readAmmo(raw.ammunition)
+  if(Array.isArray(raw.inspected))fresh.inspected=relicIds.filter(id=>raw.inspected.includes(id))
   // 三项升级存档的第二项为护盾，迁移成两项时退还其累计花费。
   if(Array.isArray(raw.levels)&&raw.levels.length===3){
     const level=raw.levels[1]
@@ -182,7 +195,7 @@ export function buy(profile,id){
 export function sell(profile,index){
   let earned=0
   profile.stash.forEach((count,i)=>{
-    if(i===index || index===-1) {
+    if(!isRelic(i)&&(i===index || index===-1)) {
       earned+=items[i].price*count
       profile.stash[i]=0
     }
@@ -195,7 +208,9 @@ export function sell(profile,index){
 export function settle(profile,raid) {
   if(!raid.result||raid.settled)return
   raid.settled=true
-  const win=raid.result==='win', value=worth(raid.bag)
+  const win=raid.result==='win'
+  const recovered=win?raid.secure.concat(raid.bag):raid.secure
+  const value=worth(recovered)
   const bonus=win?raid.bounty:0
   const xp=raid.kills*24+raid.searched*15+(win?150:0)
   profile.stats.raids++
@@ -203,13 +218,11 @@ export function settle(profile,raid) {
   profile.ammunition=win?readAmmo(raid.ammunition):emptyAmmo()
   profile.stats.kills+=raid.kills
   profile.xp+=xp
-  if(win) {
-    profile.stats.wins++
-    profile.stats.best=Math.max(value,profile.stats.best)
-    profile.stats.total+=value
-    profile.money+=bonus
-    for(const id of raid.bag)profile.stash[id]++
-  }
+  if(win)profile.stats.wins++
+  profile.stats.best=Math.max(value,profile.stats.best)
+  profile.stats.total+=value
+  profile.money+=bonus
+  for(const id of recovered)profile.stash[id]++
   for(const slot of Object.keys(armor)){
     const part=raid.player.gear[slot]
     profile.gear[slot]=win&&part.hp?{...part}:emptyGear()
@@ -218,7 +231,7 @@ export function settle(profile,raid) {
     profile.owned[raid.kit.id]=false
     profile.equipped=-1
   }
-  const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value}
+  const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value,secured:worth(raid.secure)}
   profile.history.unshift(summary)
   profile.history.length=Math.min(6,profile.history.length)
   return {...summary,xp,bonus}

@@ -5,7 +5,8 @@ import { pulseModel } from './hero.js'
 import { pistol } from './progress.js'
 import { buildEnvironment } from './environment.js'
 import { crate } from './scenery.js'
-import { blastRadius, emptyCache } from './raid.js'
+import { blastRadius, emptyCache, inspectionTime } from './raid.js'
+import { createInspection } from './relics.js'
 import { clamp, ease, mix, random, pick } from './util.js'
 
 function drone(parent) {
@@ -304,6 +305,7 @@ export function createView(raid) {
   sun.shadow.autoUpdate=false
   const environment=buildEnvironment(scene,raid.world)
   const hands=handsView(raid.kit),fx=effects(scene)
+  let inspection
   const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite):drone(scene))
   const crates=[]
   let lastShadowX=Infinity,lastShadowZ=Infinity
@@ -355,19 +357,25 @@ export function createView(raid) {
       while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
       crates.forEach(fn=>fn(t))
       hands.update(p,raid.action,dt,shake)
+      if(raid.inspection){
+        inspection??=createInspection()
+        inspection.update(raid.inspection.id,raid.inspection.elapsed/inspectionTime,aspect)
+      }
       fx.tick(dt,raid)
     },
     draw(renderer){
       renderer.render(scene,camera)
       renderer.autoClear=false
       renderer.clearDepth()
-      renderer.render(hands.scene,hands.camera)
+      const foreground=raid.inspection?inspection:hands
+      renderer.render(foreground.scene,foreground.camera)
       renderer.autoClear=true
     },
     dispose(){
       sun.shadow.dispose()
       disposeTree(scene)
       disposeTree(hands.scene)
+      if(inspection)disposeTree(inspection.scene)
       fx.dispose()
     }
   }

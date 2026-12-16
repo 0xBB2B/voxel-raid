@@ -4,9 +4,10 @@ import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
 import { free, direction, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
-import { armor, byValue, generateLoot, items, kits, medkit, occupied, pack, protection, tiers, upgrades } from './progress.js'
+import { armor, byValue, generateLoot, isRelic, items, kits, medkit, occupied, pack, protection, secureCapacity, secureColumns, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
+export const inspectionTime=3
 export const blastRadius=5
 const chargeTime=.6
 export const cargoNames={case:'物资箱',safe:'加密物资箱',patrol:'哨兵残骸',elite:'重装哨兵残骸',drop:'落地物资'}
@@ -33,18 +34,22 @@ export class Raid {
       meds:profile.meds,ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
     this.caches=this.world.caches.map(c=>({...c,opened:false,items:[]}))
     this.enemies=this.world.drones.map((e,id)=>{
-      const hp=e.elite?224:(this.map.winter?109:86)+(e.ground?15:0)
+      const hp=e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
       return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+1.56,hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
         heading:id===0?Math.PI:this.rand()*6.28,phase:this.rand()*6.28,waypoint:null,wait:.65+this.rand()*1.55,wind:0,flash:0,
         path:[],planAt:0,callAt:0}
     })
     this.shots=[]
     this.bag=[]
+    this.secure=[]
+    this.inspected=new Set(profile.inspected)
+    this.pendingInspections=[]
+    this.inspection=null
     this.kills=0
     this.searched=0
     this.elapsed=0
     this.events=[]
-    this.powered=false
+    this.powered=!this.map.hard
     this.lockedZone=null
     this.extracting=null
     this.extract=0
@@ -66,6 +71,7 @@ export class Raid {
     for(const shot of this.shots)if(shot.target)yield shot.target
   }
   get used(){return occupied(this.bag)}
+  get secureUsed(){return occupied(this.secure)}
   get scoped(){return this.player.aiming&&this.player.aim>=aimReady}
   get magnification(){return this.kit.zoom?.[this.player.zoom]||1}
   changeZoom(step){
@@ -194,7 +200,7 @@ export class Raid {
   reveal(c) {
     if(!c.opened) {
       c.opened=true
-      c.pending=generateLoot(this.rand,c.kind,this.map.winter).reverse()
+      c.pending=generateLoot(this.rand,c.kind,this.map.hard).reverse()
       c.scan=0
       if(c.kind==='case'||c.kind==='safe')this.searched++
     }
@@ -220,11 +226,43 @@ export class Raid {
       this.events.push({type:'found',tier:items[id].tier})
     }
   }
-  take(index) {
-    if(!this.opened||this.opened.items[index]===undefined)return false
-    if(!pack([...this.bag,this.opened.items[index]],this.capacity))return false
-    this.bag.push(...this.opened.items.splice(index,1))
+  #transfer(source,index,intoSafe){
+    if(this.result||!Number.isInteger(index)||source?.[index]===undefined)return false
+    const dest=intoSafe?this.secure:this.bag
+    const next=[...dest,source[index]]
+    const layout=intoSafe?pack(next,secureCapacity,secureColumns):pack(next,this.capacity)
+    if(!layout)return false
+    const [id]=source.splice(index,1)
+    dest.push(id)
+    if(isRelic(id)&&!this.inspected.has(id)&&!this.pendingInspections.includes(id))this.pendingInspections.push(id)
     return true
+  }
+  updateInspection(dt,input){
+    if(this.opened||input.browsing)return
+    if(input.fire||input.aim||input.action||this.action){
+      this.inspection=null
+      return
+    }
+    if(this.inspection){
+      this.inspection.elapsed+=dt
+      if(this.inspection.elapsed+1e-8>=inspectionTime)this.inspection=null
+    }
+    while(!this.inspection&&this.pendingInspections.length){
+      const id=this.pendingInspections.shift()
+      if(!this.bag.includes(id)&&!this.secure.includes(id))continue
+      this.inspection={id,elapsed:0}
+      this.inspected.add(id)
+      this.events.push({type:'inspect',id})
+    }
+  }
+  take(index,intoSafe=false){
+    return this.#transfer(this.opened?.items,index,intoSafe)
+  }
+  store(index){
+    return this.#transfer(this.bag,index,true)
+  }
+  retrieve(index){
+    return this.#transfer(this.secure,index,false)
   }
   takeAll(){
     if(!this.opened)return false
@@ -310,7 +348,7 @@ export class Raid {
   }
   remember(e,target,seconds){
     if(e.alert<=0){
-      e.cooldown=e.elite?.9:.95
+      e.cooldown=this.map.hard?(e.elite?.75:.65):1.2
       e.planAt=0
       e.waypoint=null
     }
@@ -383,18 +421,18 @@ export class Raid {
     const dx=aim.x-e.x,dy=aim.y-e.y,dz=aim.z-e.z
     const length=Math.max(.001,Math.hypot(dx,dy,dz))
     const v={x:dx/length,y:dy/length,z:dz/length}
-    const winter=this.map.winter
+    const hard=this.map.hard
     if(e.elite){
       const speed=52
-      this.shots.push({...origin,v,speed,damage:winter?42:38,life:length/speed,target:e.target})
+      this.shots.push({...origin,v,speed,damage:hard?42:38,life:length/speed,target:e.target})
       this.events.push({type:'cannon'})
       e.target=null
-      e.cooldown=(winter?2:2.25)+this.rand()*.25
+      e.cooldown=(hard?2:2.25)+this.rand()*.25
     }else{
       const speed=600
-      this.shots.push({...origin,v,speed,damage:winter?16:13,life:60/speed,origin})
+      this.shots.push({...origin,v,speed,damage:hard?16:13,life:60/speed,origin})
       this.events.push({type:'hostile'})
-      e.cooldown=(winter?1.34:1.68)+this.rand()*.32
+      e.cooldown=(hard?1.34:1.68)+this.rand()*.32
     }
     e.wind=0
   }
@@ -408,7 +446,7 @@ export class Raid {
       e.flash=Math.max(0,e.flash-dt)
       e.alert=Math.max(0,e.alert-dt)
       const d=distance(p,e)
-      const detect=(e.alert?34:p.crouch?12:p.sprint?26:20)+(e.elite?3:0)+(this.map.winter?2:0)
+      const detect=(e.alert?34:p.crouch?12:p.sprint?26:20)+(e.elite?3:0)+(this.map.hard?2:0)
       const clear=d<detect&&visible(this.world.walls,e,eye)
       if(clear) {
         this.alert(e)
@@ -491,6 +529,7 @@ export class Raid {
   }
   finish(result) {
     if(this.result)return
+    this.inspection=null
     this.closeLoot()
     this.result=result
     this.events.push({type:'result',result})
@@ -500,6 +539,7 @@ export class Raid {
     this.elapsed+=dt
     if(this.timeLeft<=0)return this.finish('timeout')
     if(this.opened)this.advanceSearch(dt)
+    this.updateInspection(dt,input)
     // 操作面板时保持原有蹲姿，重力、治疗、敌人和撤离仍按行动时间推进。
     if(this.opened||input.browsing)input={crouch:this.player.crouch}
     this.underFire=Math.max(0,this.underFire-dt)

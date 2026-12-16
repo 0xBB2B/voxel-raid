@@ -40,7 +40,7 @@ for(const {id,name} of maps){
     assert.ok(visited.has(key({...w.exits[0],y:0})))
     Object.assign(r.player,{x:2,y:floorHeight,z:w.lever.z})
     assert.ok(visited.has(key(r.player)))
-    assert.equal(r.findInteraction(),w.lever)
+    assert.equal(r.findInteraction(),w.map.hard?w.lever:null)
     assert.deepEqual([...remaining],[])
     for(const goal of [...r.caches,w.lever,w.exits[0]]){
       const end=r.route(w.spawn,goal).at(-1)
@@ -51,7 +51,8 @@ for(const {id,name} of maps){
       }
       Object.assign(r.player,end)
       r.player.yaw=Math.atan2(goal.x-end.x,end.z-goal.z)
-      assert.equal(r.findInteraction(),goal)
+      if(goal===w.lever&&!w.map.hard)assert.notEqual(r.findInteraction(),goal)
+      else assert.equal(r.findInteraction(),goal)
     }
   })
 }
@@ -190,9 +191,6 @@ test('撤离倒计时在离开后归零，重新进入并停留 5 秒才入库',
   r.bag=[1,2,10]
   r.enemies=[]
   const e=r.world.exits[0]
-  Object.assign(r.player,{x:1.5,y:floorHeight,z:r.world.lever.z})
-  r.startAction('interact')
-  tick(r,1.3)
   assert.ok(r.powered)
   Object.assign(r.player,{x:e.x,y:0,z:e.z})
   tick(r,3)
@@ -294,6 +292,11 @@ function incoming(elite,map=0){
   return r
 }
 
+function firstShot(r){
+  for(let i=0;i<120&&!r.shots.length;i++)r.step(1/60)
+  assert.equal(r.shots.length,1)
+}
+
 test('开箱和整理背包时哨兵继续追击并造成伤害，面板操作不会让角色走动或开火',()=>{
   for(const loot of [false,true]){
     const r=incoming(false)
@@ -310,8 +313,7 @@ test('开箱和整理背包时哨兵继续追击并造成伤害，面板操作�
 
 test('精英炮弹在搜物资时继续飞行，致命伤害直接结算并关闭箱子',()=>{
   const r=incoming(true)
-  tick(r,.94)
-  assert.equal(r.shots.length,1)
+  firstShot(r)
   r.player.health=20
   r.reveal(r.caches[0])
   tick(r,1)
@@ -342,7 +344,7 @@ test('搜箱过程中超时、撤离都能正常结算，结束后停止搜索',
 })
 
 test('看背包期间治疗、换弹和拉闸按正常时间完成',()=>{
-  const p=newProfile()
+  const p={...newProfile(),map:1}
   assert.ok(buyMedkit(p))
   const r=new Raid(p,54)
   r.enemies=[]
@@ -364,9 +366,8 @@ test('看背包期间治疗、换弹和拉闸按正常时间完成',()=>{
 test('普通哨兵先追击，开火后两帧内打到近处目标，临时横移无法躲开',()=>{
   for(const map of [0,1]){
     const r=incoming(false,map)
-    tick(r,.95)
+    firstShot(r)
     assert.ok(r.enemies[0].z>-18)
-    assert.equal(r.shots.length,1)
     assert.equal(r.player.health,100)
     r.step(1/60,{right:1,sprint:true})
     assert.equal(r.player.health,map?84:87)
@@ -378,7 +379,7 @@ test('普通哨兵先追击，开火后两帧内打到近处目标，临时横�
 
 test('高速攻击不会穿透薄墙，碰撞发生在墙面',()=>{
   const r=incoming(false)
-  tick(r,.95)
+  firstShot(r)
   r.world.walls.push({x:0,z:-2.2,w:6,d:.05,y:0,h:3})
   tick(r,.2)
   const impact=r.events.find(e=>e.type==='impact')
@@ -390,12 +391,11 @@ test('高速攻击不会穿透薄墙，碰撞发生在墙面',()=>{
 test('精英哨兵标记落点，再发射一枚炮弹，直击不重复扣血',()=>{
   for(const map of [0,1]){
     const r=incoming(true,map)
-    tick(r,.36)
+    for(let i=0;i<60&&!r.enemies[0].target;i++)r.step(1/60)
     const target=r.enemies[0].target
     assert.equal(target.z,0)
     assert.equal(r.shots.length,0)
-    tick(r,.57)
-    assert.equal(r.shots.length,1)
+    firstShot(r)
     assert.equal(r.shots[0].target,target)
     assert.equal(r.enemies[0].target,null)
     tick(r,.74)
@@ -408,7 +408,7 @@ test('精英哨兵标记落点，再发射一枚炮弹，直击不重复扣血',
 test('炮弹落点锁定后不跟人移动，爆炸伤害随距离降低，圈外不受伤',()=>{
   const damage=[1,2,4,5,8].map(x=>{
     const r=incoming(true)
-    tick(r,.4)
+    tick(r,.7)
     r.player.x=x
     tick(r,1)
     const blast=r.events.find(e=>e.type==='explosion')
@@ -421,7 +421,7 @@ test('炮弹落点锁定后不跟人移动，爆炸伤害随距离降低，圈�
 
 test('炮弹先碰墙就在墙外炸，爆炸不会穿过墙或楼板',()=>{
   const r=incoming(true)
-  tick(r,.95)
+  firstShot(r)
   r.world.walls.push({x:0,y:0,z:-2,w:6,h:4,d:.25})
   tick(r,.6)
   const blast=r.events.find(e=>e.type==='explosion')
@@ -435,14 +435,14 @@ test('炮弹先碰墙就在墙外炸，爆炸不会穿过墙或楼板',()=>{
 
 test('精英哨兵蓄力中失去视野会取消攻击，已发射的炮弹可以独立落地',()=>{
   const r=incoming(true)
-  tick(r,.45)
+  tick(r,.7)
   assert.ok(r.enemies[0].target)
   r.world.walls.push({x:0,y:0,z:-9,w:12,h:4,d:.35})
   tick(r,1)
   assert.equal(r.enemies[0].target,null)
   assert.equal(r.events.some(e=>e.type==='cannon'),false)
   const fired=incoming(true)
-  tick(fired,.95)
+  firstShot(fired)
   fired.enemies=[]
   tick(fired,.55)
   assert.equal(fired.events.filter(e=>e.type==='explosion').length,1)
@@ -490,7 +490,7 @@ test('加密箱和重装哨兵的掉落有稀有保底，最高价值物资排�
     const vault=generateLoot(rng,'safe',!!(i%2))
     const heavy=generateLoot(rng,'elite',!!(i%2))
     assert.ok(vault[0]>=7)
-    assert.ok(heavy[0]>=9)
+    assert.ok(heavy[0]>=(i%2?9:7))
     for(const group of [vault,heavy])assert.deepEqual(group,[...group].sort((a,b)=>b-a))
   }
 })
@@ -559,7 +559,7 @@ function advance(r,point){
       p.pitch=Math.atan2(enemy.y-r.eye.y,distance(p,enemy))
       r.step(1/60,{aim:true,fire:true})
     }else{
-      if(p.health<48&&p.meds&&!r.action)r.startAction('heal')
+      if(p.health<65&&p.meds&&!r.action)r.startAction('heal')
       p.yaw=0
       p.pitch=0
       r.step(1/60,{right:dx/d,forward:-dz/d,sprint:d>1})
@@ -597,7 +597,7 @@ test('任一级台阶上的路线都指向同一楼梯的正确出口，追踪�
 
 test('大楼东西两道楼梯都能步行往返二层供电室',()=>{
   for(const s of [-1,1]){
-    const r=raid()
+    const r=new Raid({...newProfile(),map:1},158)
     r.enemies=[]
     Object.assign(r.player,{x:0,y:0,z:-46})
     const path=[[0,-53],[13*s,-53],[13*s,-71],[0,-71],[0,-65],[5*s,-65],[5*s,-53],[1.55*s,-53]]
@@ -611,13 +611,15 @@ test('大楼东西两道楼梯都能步行往返二层供电室',()=>{
 })
 
 for(const m of maps){
-  test(m.name+'用初始预算购买防具、子弹和医疗包，实走搜箱、遇敌、上楼拉闸、撤离及读档',()=>{
+  test(m.name+'实走搜箱、遇敌、'+(m.hard?'上楼拉闸':'直接前往撤离点')+'、撤离及读档',()=>{
     const p={...newProfile(),map:m.id}
-    assert.ok(buyArmor(p,'helmet',1))
-    assert.ok(buyArmor(p,'vest',1))
-    for(let i=0;i<3;i++)assert.ok(buyMedkit(p))
-    assert.ok(buyAmmo(p,3,210))
-    assert.equal(p.money,10)
+    if(m.hard)p.money=5000
+    const level=m.hard?2:1,grade=m.hard?4:3
+    assert.ok(buyArmor(p,'helmet',level))
+    assert.ok(buyArmor(p,'vest',level))
+    for(let i=0;i<(m.hard?5:3);i++)assert.ok(buyMedkit(p))
+    assert.ok(buyAmmo(p,grade,210))
+    assert.equal(p.money,m.hard?170:10)
     const r=new Raid(p,3734)
     tick(r,.85,{forward:1})
     r.startAction('interact')
@@ -626,11 +628,14 @@ for(const m of maps){
     r.closeLoot()
     const expected=worth(r.bag)
     assert.ok(expected>0)
-    follow(r,r.world.lever)
-    assert.equal(r.player.y,floorHeight)
-    assert.ok(r.canPull())
-    r.step(1/60,{action:'interact'})
-    tick(r,1.4)
+    assert.equal(r.powered,!m.hard)
+    if(m.hard){
+      follow(r,r.world.lever)
+      assert.equal(r.player.y,floorHeight)
+      assert.ok(r.canPull())
+      r.step(1/60,{action:'interact'})
+      tick(r,1.4)
+    }
     assert.ok(r.powered)
     follow(r,r.world.exits[0])
     assert.equal(r.extracting,r.world.exits[0])
@@ -644,7 +649,7 @@ for(const m of maps){
     assert.equal(restored.stats.total,expected)
     assert.equal(restored.meds,r.player.meds)
     assert.deepEqual(restored.ammunition,r.ammunition)
-    assert.ok(restored.ammunition.counts[3]<210)
+    assert.ok(restored.ammunition.counts[grade]<210)
     assert.equal(sell(restored,-1),expected)
   })
 }
@@ -913,7 +918,7 @@ test('探出掩体的头部可被单独命中，耐久耗尽后不再抵消伤�
   assert.equal(p.gear.helmet.level,0)
 })
 
-for(const {id,name} of maps){
+for(const {id,name} of maps.filter(m=>m.hard)){
   test(name+'只有一处撤离区，不能隔层、隔墙、远程或中断后通电',()=>{
     const profile={...newProfile(),map:id}
     const r=new Raid(profile,80)

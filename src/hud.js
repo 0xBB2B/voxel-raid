@@ -3,7 +3,7 @@ import { clamp, clockText, distance, fmt, wrapAngle } from './util.js'
 import { icon, coin } from './art.js'
 import { Radar } from './radar.js'
 import { blastRadius, cargoNames, emptyCache, extractTime } from './raid.js'
-import { armor, tiers, worth } from './progress.js'
+import { armor, items, tiers, worth } from './progress.js'
 import { ammoGrades } from './ammo.js'
 import { visible } from './physics.js'
 import { inStation, upper } from './station.js'
@@ -39,6 +39,7 @@ const markup=(r,touch)=>`
     <div class="charge"><i id="power"></i></div>
   </div>
   <div class="tip" id="hint"></div>
+  <div id="inspect-label" hidden>首次检视<b id="inspect-name"></b></div>
   <div id="scope-readout" hidden><strong id="magnification"></strong>${touch?'':'滚轮 / Z 变倍'}</div>
   <div class="prompt" id="prompt" hidden></div>
   <div id="action" hidden><b></b>${bar('progress')}</div>
@@ -271,7 +272,7 @@ export class HUD {
     const fill=(id,v)=>{el[id].style.width=(100*clamp(v,0,1)).toFixed(1)+'%'}
     set('slots',r.used+' / '+r.capacity)
     for(const slot of Object.keys(armor))if(el[slot])set(slot,p.gear[slot].hp||'损坏')
-    set('value',fmt(worth(r.bag)))
+    set('value',fmt(worth(r.bag)+worth(r.secure)))
     set('health-value',p.health)
     set('doses',p.meds)
     const zoom=!!r.kit.zoom&&r.scoped
@@ -312,7 +313,7 @@ export class HUD {
       el.action.firstChild.textContent=r.action.label
       fill('progress',r.action.t/r.action.duration)
     }
-    el.prompt.hidden=!r.nearby||!!r.action||this.touch||r.scoped
+    el.prompt.hidden=!r.nearby||!!r.action||!!r.inspection||this.touch||r.scoped
     if(!el.prompt.hidden&&this.cache!==r.nearby){
       this.cache=r.nearby
       const lever=r.nearby===r.world.lever
@@ -340,14 +341,17 @@ export class HUD {
         break
       }
     }
-    el.hint.hidden=!hints||r.elapsed>25&&!inside||!!r.action||!!r.nearby||!!r.extracting||p.aim>.5
+    el['inspect-label'].hidden=!r.inspection
+    if(r.inspection)set('inspect-name',items[r.inspection.id].name)
+    el.hint.hidden=!hints||r.elapsed>25&&!inside||!!r.action||!!r.nearby||!!r.extracting||p.aim>.5||!!r.inspection
     if(!el.hint.hidden) {
       const basic='WASD 移动　 F 交互　 Q / E 探头　 右键开镜　 Esc 暂停'
       const text=this.touch?'左侧移动，右侧转向，点按开镜':basic
       const lever='前往'+r.map.stationName+'二层，'+(this.touch?'点按拉闸':'按 F 拉闸　 M 地图')
       const floorHint=!second?'从大厅两侧楼梯上二层，沿黄线找电闸':
         distance(p,r.world.lever)<5.5?'靠近黄色电闸，'+(this.touch?'点按拉闸':'按 F 拉闸'):'穿过北廊，绕过机柜进入供电室'
-      set('hint',r.powered?(second?'从北廊下楼，前往绿色撤离点':'在绿色撤离区停留 5 秒'):inside?floorHint:r.searched||r.elapsed>10?lever:text)
+      const exitHint=second?'从北廊下楼，前往绿色撤离点':'在绿色撤离区停留 5 秒'
+      set('hint',r.powered?(!r.map.hard&&r.elapsed<8&&!r.searched?text:exitHint):inside?floorHint:r.searched||r.elapsed>10?lever:text)
     }
     if(r.elapsed-this.lastRadar>=.067) {
       this.radar.draw(el.radar)
@@ -358,6 +362,6 @@ export class HUD {
     indicators(g,this.w,this.h,this.unit,camera,r,!el['blast-alert'].hidden)
     if(r.kit.id===2&&p.aim>=.86)scope(g,this.w,this.h,this.unit)
     compass(g,this.w,this.unit,p.yaw)
-    reticle(g,this.w,this.h,this.unit,r,this.hitMark,this.from)
+    if(!r.inspection)reticle(g,this.w,this.h,this.unit,r,this.hitMark,this.from)
   }
 }

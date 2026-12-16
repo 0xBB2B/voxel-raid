@@ -1,6 +1,8 @@
 import { random } from './util.js'
 
 const shapes = {
+  gem:'<path d="M2 9l5-6h10l5 6-10 12zM2 9h20M7 3l-1 6 6 12 6-12-1-6M6 9l6-6 6 6"/>',
+  lock:'<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>',
   rounds:'<path d="M3 18V9l2-3 2 3v9zm7 0V6l2-3 2 3v12zm7 0V9l2-3 2 3v9zM3 21h18"/>',
   search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
   helmet:'<path d="M3 14v-3a9 9 0 0 1 18 0v3H3ZM6 14v5l4 2h4l4-2v-5M8 10h8"/>',

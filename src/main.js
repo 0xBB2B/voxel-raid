@@ -3,11 +3,12 @@ import { lobbyLight } from './lighting.js'
 import { createLobby } from './lobby.js'
 import { createView } from './view.js'
 import { homeContent } from './home.js'
+import { createGallery } from './gallery.js'
 import { extractTime, Raid } from './raid.js'
 import { maps } from './maps.js'
 import { ammoCount, ammoGrades, buyAmmo, readAmmo, returnAmmo, selectAmmo } from './ammo.js'
 import { inStation, upper } from './station.js'
-import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items } from './progress.js'
+import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items, secureCapacity } from './progress.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
 import { HUD } from './hud.js'
@@ -45,6 +46,7 @@ function game(){
   let raid=null,view=null,hud=null,report=null
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
   let quantity=30
+  let gallery
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
   const running=()=>screen==='play'||browsing()
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
@@ -70,6 +72,7 @@ function game(){
       settings:()=>panels.settings(profile), maps:()=>panels.selectMap(profile),
       pause:()=>panels.pause(raid), stash:()=>panels.stash(profile),
       armory:()=>panels.armory(profile),
+      gallery:()=>panels.gallery(profile),
       ammoShop:()=>panels.ammoShop(profile,quantity),
       loot:()=>panels.inventoryPanel(raid,true), bag:()=>panels.inventoryPanel(raid,false),
       map:()=>panels.tactical(raid), quit:()=>panels.confirmQuit(raid),
@@ -78,6 +81,10 @@ function game(){
     const body=overlay.querySelector('.panel-body'),pos=body?.scrollTop
     const focused=document.activeElement?.dataset.action
     overlay.innerHTML=content[screen]()
+    if(screen==='gallery'){
+      gallery??=createGallery()
+      gallery.show(overlay,profile)
+    }
     if(body){
       overlay.firstElementChild.style.animation='none'
       if(focused)overlay.querySelector('[data-action="'+focused+'"]:not(:disabled)')?.focus({preventScroll:true})
@@ -183,6 +190,10 @@ function game(){
     view.event(e)
     hud.event(e)
     if(e.type==='loot'&&!raid.result)open('loot')
+    if(e.type==='inspect'){
+      profile.inspected=[...raid.inspected]
+      save()
+    }
     if(!raid.result&&(
       screen==='loot'&&e.type==='found'||
       screen==='bag'&&(e.type==='hurt'||e.type==='healed'||e.type==='charged')||
@@ -216,7 +227,7 @@ function game(){
       setScreen('home')
       return
     }
-    if(['settings','help','stash','armory','ammoShop','maps','stats','map','bag','pause','quit'].includes(name))return open(name)
+    if(['settings','help','stash','armory','ammoShop','maps','stats','map','bag','pause','quit','gallery'].includes(name))return open(name)
     if(name==='abandon'){
       raid.finish('abandon')
       raid.events.splice(0).forEach(handle)
@@ -290,12 +301,21 @@ function game(){
       const earned=sell(profile,key==='all'?-1:i)
       if(earned)notify('已出售物资，获得 '+fmt(earned)+' 行动币')
     }
-    if(verb==='take'){
-      const item=items[raid.opened.items[i]]
-      if(!raid.take(i)){
-        const free=raid.capacity-raid.used,need=item.w*item.h
-        notify(free<need?item.name+'需要 '+need+' 格，背包还剩 '+free+' 格':'没有足够的连续空格，请先放回一件大物资')
-      }else sounds.play({type:'pickup'})
+    if(['take','keep','store','retrieve'].includes(verb)){
+      const intoSafe=verb==='keep'||verb==='store'
+      const source=verb==='retrieve'?raid.secure:verb==='store'?raid.bag:raid.opened?.items
+      const item=items[source?.[i]]
+      if(!item)return
+      const moved=verb==='store'?raid.store(i):verb==='retrieve'?raid.retrieve(i):raid.take(i,intoSafe)
+      if(!moved){
+        const free=intoSafe?secureCapacity-raid.secureUsed:raid.capacity-raid.used
+        const target=intoSafe?'安全箱':'背包'
+        notify(item.name+'需要 '+item.w*item.h+' 格，'+target+'还剩 '+free+' 格')
+      }else{
+        sounds.play({type:'pickup'})
+        if(intoSafe)notify(item.name+'已存入安全箱')
+        if(verb==='retrieve')notify(item.name+'已取回背包')
+      }
     }
     if(verb==='swap'||verb==='drop'){
       raid.drop(i)
@@ -326,7 +346,7 @@ function game(){
     if(!button||button.disabled)return
     sounds.enable()
     const id=button.dataset.action
-    if(!['start','sound','take','all','retry'].includes(id))sounds.play({type:'click'})
+    if(!['start','sound','take','store','retrieve','keep','all','retry'].includes(id.split('-')[0]))sounds.play({type:'click'})
     action(id)
   })
   overlay.addEventListener('input',e=>{
@@ -347,6 +367,7 @@ function game(){
     requestAnimationFrame(frame)
     const elapsed=then?Math.min(.14,(now-then)/1000):0
     then=now
+    if(screen==='gallery')return gallery.draw(elapsed)
     if(!dirty&&!running()&&screen!=='home')return
     dirty=false
     if(view){

@@ -2,10 +2,10 @@ import { random, distance, pick } from './util.js'
 import { buildStation, station } from './station.js'
 
 export const maps = [
-  {id:0,name:'松岭哨站',difficulty:'普通',winter:false,limit:720,stationName:'北岭调度楼',
-    desc:'前往北岭调度楼二层供电室拉闸，从东侧接驳站撤离。'},
-  {id:1,name:'霜谷矿场',difficulty:'困难',winter:true,limit:600,stationName:'矿务中心',
-    desc:'在矿务中心二层供电室拉闸，从矿道西口撤离。这里的哨兵更强，稀有物资更多。'}
+  {id:0,name:'松岭哨站',difficulty:'简单',hard:false,winter:false,limit:720,stationName:'北岭调度楼',
+    desc:'东侧接驳站开局即可撤离。哨兵反应稍慢，物资以白、绿、蓝为主，金色少见。'},
+  {id:1,name:'霜谷矿场',difficulty:'困难',hard:true,winter:true,limit:600,stationName:'矿务中心',
+    desc:'先去矿务中心二层拉闸，再从矿道西口撤离。哨兵血量高、反应快，高级物资更多，红色少见。'}
 ]
 const forest = {
   exit:{x:72,z:12,name:'东侧接驳站'},

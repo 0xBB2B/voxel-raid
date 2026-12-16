@@ -43,7 +43,7 @@ export function homeContent(profile,map) {
         <button class="map-pick" data-action="maps" aria-label="切换地图，当前为${map.name}">
           ${landscape(map.winter,'preview')}
           <div class="map-details">
-            <div class="map-title">${icon('pin')} ${map.name}<span class="difficulty ${map.winter?'hard':''}">${map.difficulty}</span></div>
+            <div class="map-title">${icon('pin')} ${map.name}<span class="difficulty ${map.hard?'hard':''}">${map.difficulty}</span></div>
             <div class="map-info">${icon('user')}单人行动<em></em>${icon('time')}${clockText(map.limit)}</div>
           </div>
           ${icon('next','arrow')}
@@ -53,6 +53,7 @@ export function homeContent(profile,map) {
         <div class="secondary">
           <button data-action="stash">${icon('box')}战备仓库</button>
           <button data-action="armory">${icon('vest')}补给商店</button>
+          <button data-action="gallery" class="gallery-entry">${icon('gem')}收藏室</button>
           <button data-action="help">${icon('book')}行动指南</button>
         </div>
       </div>
