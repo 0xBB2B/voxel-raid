@@ -45,7 +45,7 @@ export function guide(touch){
     <p>命中步行哨兵头部或飞行哨兵正面的红色目镜，可造成 1.5 倍伤害，并响起特别的命中音效。</p>
     <p>在补给商店的「弹药补给」免费领白弹或购买其他等级的子弹。主武器弹匣和备用弹合计最多 ${ammoLimit} 发。打开背包可切换子弹，当前等级打完后自动换上剩余等级最高的子弹。</p>
     <p>医疗包需在大厅补给商店购买，使用后回复 ${medkit.heal} 点生命。</p>
-    <p>把物品拖到 2×2 安全箱里即可保护物资。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
+    <p>把物品拖到 2×2 安全箱里即可保护物资。覆盖格数相同的整件物品时，松手即可互换。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
     <p>可在补给商店免费领取星火手枪，或在行动中切到手枪位领取。手枪每局自带 ${pistol.rounds} 发独立白弹。短刀可近距离挥砍。生命值降至 ${lowHealth} 或以下时，屏幕边缘会泛红，并响起心跳声。</p>
     <p>红色物资只能收藏。在困难模式搜到后，关闭面板即可首次检视。带出后点击大厅最右侧箭头，在收藏室查看。</p>
     <p>成功撤离后，物资会存入仓库。搜过 3 个箱子可额外获得 800 行动币，击毁 2 个哨兵可再得 600。这两项委托均可选。</p>
@@ -364,7 +364,7 @@ export function inventoryPanel(r,loot){
       ${left}
       <div class="cargo-carried">${bag}${safe}</div>
     </div>`,
-    `<span class="cargo-tip">拖动物品转移，拖出容器丢弃</span>
+    `<span class="cargo-tip">同格数可互换，拖出容器丢弃</span>
      ${btn('back','关闭 '+keycap('Esc'),loot?'':'gold-btn')}
      ${loot?btn('all',label+' '+keycap('F'),'gold-btn',searching&&!c.items.length):''}`,
     loot?'inventory-panel loot':'inventory-panel')

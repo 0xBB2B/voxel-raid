@@ -3,7 +3,11 @@ import { cargoGrid, planMove } from './cargo.js'
 // 拖动由面板外层接收。搜索完成或受到攻击时，即使卡片刷新也能继续拖动。
 export function cargoDrag(overlay,current,transfer,quick){
   let drag,blockedClick
+  const exchange=document.createElement('div')
+  exchange.className='swap-preview'
+  exchange.setAttribute('aria-hidden','true')
   const clear=()=>{
+    exchange.remove()
     for(const el of overlay.querySelectorAll('.drag-source,.drop-ok,.drop-full,.landing')){
       el.classList.remove('drag-source','drop-ok','drop-full','landing')
     }
@@ -27,8 +31,11 @@ export function cargoDrag(overlay,current,transfer,quick){
     if(grid){
       const {cols,rows}=cargoGrid(current(),to)
       const rect=grid.getBoundingClientRect()
-      target={col:Math.floor((x-rect.left+grid.scrollLeft)*cols/grid.scrollWidth),
-        row:Math.floor((y-rect.top+grid.scrollTop)*rows/grid.scrollHeight)}
+      if(x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom){
+        const col=(x-rect.left+grid.scrollLeft)*cols/grid.scrollWidth
+        const row=(y-rect.top+grid.scrollTop)*rows/grid.scrollHeight
+        target={col,row,grip:drag.grip}
+      }
     }
     return {to,zone,grid,target}
   }
@@ -38,13 +45,20 @@ export function cargoDrag(overlay,current,transfer,quick){
     const {from,index,x,y,ghost}=drag
     overlay.querySelector('[data-zone="'+from+'"] [data-cargo="'+index+'"]')?.classList.add('drag-source')
     const where=destination(x,y)
+    ghost.classList.toggle('discarding',where?.to==='ground')
+    ghost.hidden=false
     if(!where)return
     const {to,zone,grid,target}=where
     const plan=planMove(current(),from,index,to,target)
-    ghost.classList.toggle('discarding',to==='ground')
     zone?.classList.add(plan?'drop-ok':'drop-full')
     if(plan?.pos&&grid){
       const {col,row,w,h}=plan.pos,cols=plan.dest.cols
+      if(plan.swap){
+        ghost.hidden=true
+        exchange.style.gridArea=`${row+1} / ${col+1} / span ${h} / span ${w}`
+        grid.append(exchange)
+        return
+      }
       for(let j=0;j<h;j++)for(let k=0;k<w;k++){
         grid.children[(row+j)*cols+col+k]?.classList.add('landing')
       }
@@ -56,7 +70,8 @@ export function cargoDrag(overlay,current,transfer,quick){
     e.preventDefault()
     const rect=card.getBoundingClientRect()
     const from=card.closest('[data-zone]').dataset.zone,index=Number(card.dataset.cargo)
-    drag={from,index,id:cargoGrid(current(),from).list[index],pointer:e.pointerId,
+    const grip={x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height}
+    drag={from,index,id:cargoGrid(current(),from).list[index],pointer:e.pointerId,grip,
       startX:e.clientX,startY:e.clientY,card,rect,action:card.dataset.action}
     if(e.isTrusted)overlay.setPointerCapture(e.pointerId)
   })

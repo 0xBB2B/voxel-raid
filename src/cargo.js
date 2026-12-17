@@ -6,22 +6,14 @@ const placements=new WeakMap()
 const contents=g=>g.list.concat(g.pending)
 const remember=(g,layout)=>placements.set(g.list,{ids:contents(g),layout})
 const bottom=layout=>layout.reduce((rows,s)=>Math.max(rows,s.row+s.h),0)
-const fits=(layout,spot)=>layout.every(s=>s.col>=spot.col+spot.w||spot.col>=s.col+s.w||
-  s.row>=spot.row+spot.h||spot.row>=s.row+s.h)
+const overlaps=(a,b)=>a.col<b.col+b.w&&b.col<a.col+a.w&&a.row<b.row+b.h&&b.row<a.row+a.h
+const shapes=({w,h})=>w===h?[[w,h]]:[[w,h],[h,w]]
 
-function space(layout,cols,rows,{w,h},target){
-  const shapes=w===h?[[w,h]]:[[w,h],[h,w]]
-  for(const [width,height] of shapes){
-    if(width>cols||height>rows)continue
-    const cell=(col,row)=>({col,row,w:width,h:height})
-    if(target){
-      const pos=cell(clamp(target.col,0,cols-width),clamp(target.row,0,rows-height))
-      if(fits(layout,pos))return pos
-    }else{
-      for(let row=0;row<=rows-height;row++)for(let col=0;col<=cols-width;col++){
-        const pos=cell(col,row)
-        if(fits(layout,pos))return pos
-      }
+function space(layout,cols,rows,shape){
+  for(const [w,h] of shapes(shape)){
+    for(let row=0;row<=rows-h;row++)for(let col=0;col<=cols-w;col++){
+      const pos={col,row,w,h}
+      if(!layout.some(s=>overlaps(s,pos)))return pos
     }
   }
 }
@@ -47,6 +39,37 @@ export function cargoGrid(raid,zone){
   return g
 }
 
+// 从抓住的那一格计算落点。指向同样大小的一整件时，贴齐它的边界。
+function landing(dest,target,w,h,hit){
+  if(hit&&hit.w===w&&hit.h===h)return hit
+  function start(point,grip,size,limit){
+    const cell=Math.floor(point)
+    const anchor=grip===undefined?cell:Math.round(point-grip*size)
+    return clamp(clamp(anchor,cell-size+1,cell),0,limit-size)
+  }
+  const col=start(target.col,target.grip?.x,w,dest.cols)
+  const row=start(target.row,target.grip?.y,h,dest.rows)
+  return {col,row,w,h}
+}
+
+// 只能换走完全落在目标区域内的已知物品。横竖互换时，同步转置换回的格子。
+function exchange(src,index,dest,pos){
+  const origin=src.layout[index],rotate=origin.w!==pos.w
+  const swap=[]
+  let area=0
+  for(const [i,s] of dest.layout.entries()){
+    if(!overlaps(s,pos))continue
+    if(i>=dest.list.length||src===dest&&i===index)return
+    const x=s.col-pos.col,y=s.row-pos.row
+    if(x<0||y<0||x+s.w>pos.w||y+s.h>pos.h)return
+    const back={col:origin.col+(rotate?y:x),row:origin.row+(rotate?x:y),
+      w:rotate?s.h:s.w,h:rotate?s.w:s.h}
+    swap.push({index:i,id:dest.list[i],pos:back})
+    area+=s.w*s.h
+  }
+  if(area===pos.w*pos.h)return swap
+}
+
 // 先计算落点，确认能全部放下再变更物资。未知格只占位，不能取走。
 export function planMove(raid,from,index,to,target){
   if(raid.result||!Number.isInteger(index)||index<0)return
@@ -61,7 +84,23 @@ export function planMove(raid,from,index,to,target){
   const layout=dest.layout.slice()
   if(same)layout.splice(index,1)
   const shape=src.layout[index]
-  let pos=target&&space(layout,dest.cols,dest.rows,shape,target)
+  let pos
+  if(target){
+    const cell={col:Math.floor(target.col),row:Math.floor(target.row),w:1,h:1}
+    const hit=layout.find(s=>overlaps(s,cell))
+    for(const [w,h] of shapes(shape)){
+      if(w>dest.cols||h>dest.rows)continue
+      const spot=landing(dest,target,w,h,hit)
+      if(!layout.some(s=>overlaps(s,spot))){
+        pos=spot
+        break
+      }
+      if(hit){
+        const swap=exchange(src,index,dest,spot)
+        if(swap)return {src,dest,index,id,pos:spot,swap}
+      }
+    }
+  }
   if(!pos&&!same){
     const rows=to==='loot'?dest.rows+2:dest.rows
     pos=space(layout,dest.cols,rows,shape)
@@ -77,7 +116,27 @@ export function planMove(raid,from,index,to,target){
   return {src,dest,index,id,layout,pos}
 }
 
-export function applyMove({src,dest,index,id,layout}){
+export function applyMove({src,dest,index,id,layout,pos,swap}){
+  if(swap){
+    const back=src.layout.slice()
+    if(src===dest){
+      back[index]=pos
+      for(const item of swap)back[item.index]=item.pos
+    }else{
+      src.list.splice(index,1,...swap.map(item=>item.id))
+      back.splice(index,1,...swap.map(item=>item.pos))
+      const next=dest.layout.slice()
+      for(let i=swap.length-1;i>0;i--){
+        dest.list.splice(swap[i].index,1)
+        next.splice(swap[i].index,1)
+      }
+      dest.list[swap[0].index]=id
+      next[swap[0].index]=pos
+      remember(dest,next)
+    }
+    remember(src,back)
+    return
+  }
   if(src!==dest){
     src.list.splice(index,1)
     remember(src,src.layout.filter((_,i)=>i!==index))

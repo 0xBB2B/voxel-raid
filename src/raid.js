@@ -267,8 +267,12 @@ export class Raid {
     const {id}=plan
     applyMove(plan)
     if(to==='ground')this.groundPile().items.push(id)
-    if((to==='bag'||to==='secure')&&isRelic(id)&&!this.inspected.has(id)&&!this.pendingInspections.includes(id)){
-      this.pendingInspections.push(id)
+    const received=to==='bag'||to==='secure'?[id]:
+      to==='loot'&&from!=='loot'&&plan.swap?plan.swap.map(item=>item.id):[]
+    for(const taken of received){
+      if(isRelic(taken)&&!this.inspected.has(taken)&&!this.pendingInspections.includes(taken)){
+        this.pendingInspections.push(taken)
+      }
     }
     return true
   }
