@@ -1,12 +1,14 @@
 import { clamp } from './util.js'
 
 const keys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyR','KeyH','KeyC','KeyB','KeyM','KeyP','KeyF',
-  'Space','Tab','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyZ'])
+  'Space','Tab','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyZ',
+  'Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'])
 const tapSlop=9,holdToFire=.2
 const withinTap=(t,e)=>Math.hypot(e.clientX-t.x,e.clientY-t.y)<=tapSlop
 export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   const held=new Set(), touches=new Map()
   let dx=0,dz=0,click=false,press=null,left=false,right=false,jump=false
+  let slot=0
   let mouseX=0,mouseY=0,carryX=0,carryY=0
   let dragging=false,lastX=0,wasLocked=false,releasing=false,locking=false,aimButton=null
   let closingEscape=false,nativeFirst=false,lastEscape=-Infinity
@@ -15,6 +17,7 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     dx=dz=0
     mouseX=mouseY=carryX=carryY=0
     press=null
+    slot=0
     click=left=right=jump=false
     aimButton?.classList.remove('active')
     aimButton=null
@@ -115,7 +118,8 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     else if(code==='KeyM')action('map')
     else{
       if(!document.pointerLockElement)lock()
-      if(code==='Space')jump=true
+      if(code.startsWith('Digit')||code.startsWith('Numpad'))slot=Number(code.at(-1))
+      else if(code==='Space')jump=true
       else if(code==='KeyZ')action('zoom')
       else if(code==='KeyF')press='interact'
       else if(code==='KeyH')press='heal'
@@ -188,6 +192,7 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     if(el||e.target===canvas)e.preventDefault()
     else return
     if(['map','bag','pause','zoom'].includes(name)){action(name);return}
+    if(name.startsWith('slot')){slot=Number(name.at(-1));return}
     if(name==='jump')jump=true
     if(['reload','heal','interact'].includes(name))press=name
     if(name==='aim'){
@@ -246,6 +251,10 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   document.addEventListener('lostpointercapture',end)
   function consume(dt){
     const down=key=>held.has(key)?1:0
+    if(slot===3&&aimButton){
+      aimButton.classList.remove('active')
+      aimButton=null
+    }
     const sx=down('ArrowRight')-down('ArrowLeft'),sy=down('ArrowDown')-down('ArrowUp')
     if(sx||sy)turn(sx*dt*1.96,sy*dt*1.37)
     let fire=left||click,lean=down('KeyE')-down('KeyQ')
@@ -261,7 +270,8 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     })
     const input={forward:down('KeyW')-down('KeyS')+dz,right:down('KeyD')-down('KeyA')+dx,
       crouch:held.has('KeyC'),sprint:held.has('ShiftLeft')||held.has('ShiftRight')||Math.hypot(dx,dz)>.89,
-      jump,aim:right||!!aimButton,lean,fire,action:press}
+      jump,aim:right||!!aimButton,lean,fire,action:press,slot}
+    slot=0
     click=jump=false
     press=null
     return input

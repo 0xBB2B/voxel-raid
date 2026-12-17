@@ -1,6 +1,8 @@
 import { random } from './util.js'
 
 const shapes = {
+  knife:'<path d="M8 13 19 2h3l-1 6-10 8M5 11l8 8M8 14l-6 6 2 2 6-6"/>',
+  trash:'<path d="M3 6h18m-13 0 1-3h6l1 3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   gem:'<path d="M2 9l5-6h10l5 6-10 12zM2 9h20M7 3l-1 6 6 12 6-12-1-6M6 9l6-6 6 6"/>',
   lock:'<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>',
   rounds:'<path d="M3 18V9l2-3 2 3v9zm7 0V6l2-3 2 3v12zm7 0V9l2-3 2 3v9zM3 21h18"/>',

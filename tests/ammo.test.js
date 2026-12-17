@@ -62,12 +62,10 @@ test('新档和旧档起始 90 发白弹，用尽重读仍为零，异常存档�
   assert.deepEqual(readAmmo({counts:['80',0,3,0,null],grade:3}),{counts:[0,0,3,0,0],grade:2})
 })
 
-test('四种装备的实际命中伤害都按升级后的基础值乘对应倍率，最后一发也正确',()=>{
-  for(const k of kits)for(const [grade,rate] of [.2,.4,.6,.8,1].entries()){
+test('三种主武器的实际命中伤害都按升级后的基础值乘对应倍率，最后一发也正确',()=>{
+  for(const k of kits.filter(kit=>kit.price))for(const [grade,rate] of [.2,.4,.6,.8,1].entries()){
     const p=emptyStock()
-    if(k.price===0)p.money=0
     if(k.id)assert.ok(equip(p,k.id))
-    if(k.price===0)assert.ok(returnAmmo(p,0))
     p.money=12000
     assert.ok(buy(p,1))
     assert.ok(buyAmmo(p,grade,1))

@@ -48,6 +48,14 @@ export class Sounds {
   play(e){
     const sound=(...a)=>this.tone(...a)
     switch(e.type){
+      case 'heartbeat':
+        sound(113,49,.21,.56)
+        sound(95,42,.25,.39,'sine',.17)
+        sound(180,60,.095,.12,'triangle')
+        break
+      case 'switch':sound(840,340,.11,.12,'noise');sound(2380,630,.12,.17,'noise',.16);break
+      case 'swing':sound(810,3800,.19,.22,'noise',.035);break
+      case 'slash':sound(2100,142,.17,.3,'noise');sound(724,189,.13,.23,'triangle');break
       case 'step':sound(890,160,.133,.32*e.volume,'noise');sound(105,42,.108,.22*e.volume);break
       case 'fire':
         if(e.kit===2){

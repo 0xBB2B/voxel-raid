@@ -52,6 +52,36 @@ function controlsTest(t,start='play',touch=false){
     screen:()=>screen}
 }
 
+test('数字键和小键盘切换武器一次，按住不连切，面板内按键无效',t=>{
+  const {key,read,action}=controlsTest(t)
+  for(const name of ['Digit','Numpad'])for(const n of [1,2,3]){
+    const k=name+n
+    assert.ok(key(k))
+    assert.equal(read().slot,n)
+    key(k,true,true)
+    assert.equal(read().slot,0)
+    key(k,false)
+  }
+  action('bag')
+  key('Digit2')
+  assert.equal(read().slot,0)
+})
+
+test('触屏点击武器栏切换，不触发开火',t=>{
+  const {pointer,read}=controlsTest(t,'play',true)
+  pointer('pointerdown',100,90,5,'aim')
+  pointer('pointerup',100,90,5,'aim')
+  assert.equal(read().aim,true)
+  for(const n of [3,2,1]){
+    pointer('pointerdown',90,88,n,'slot'+n)
+    pointer('pointerup',90,88,n,'slot'+n)
+    const input=read()
+    assert.equal(input.slot,n)
+    assert.equal(input.aim,false)
+    assert.equal(input.fire,false)
+  }
+})
+
 test('鼠标按画面合并两轴位移，匀速转动更均匀，停手后最多补一帧且总角度不变',t=>{
   const {mouse,frame,look,pitch,change}=controlsTest(t)
   change(true)

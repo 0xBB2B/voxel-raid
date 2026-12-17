@@ -1,13 +1,16 @@
+import { applyMove, planMove } from './cargo.js'
 import { makeWorld } from './maps.js'
 import { ammoCount, ammoDamage, ammoGrades, availableGrade, readAmmo } from './ammo.js'
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
 import { free, direction, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
-import { armor, byValue, generateLoot, isRelic, items, kits, medkit, occupied, pack, protection, secureCapacity, secureColumns, tiers, upgrades } from './progress.js'
+import { armor, byValue, generateLoot, isRelic, items, kits, knife, medkit, occupied, pistol, protection, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
 export const inspectionTime=3
+export const lowHealth=35
+export const switchTime=.3
 export const blastRadius=5
 const chargeTime=.6
 export const cargoNames={case:'物资箱',safe:'加密物资箱',patrol:'哨兵残骸',elite:'重装哨兵残骸',drop:'落地物资'}
@@ -25,8 +28,18 @@ export class Raid {
     this.spreadRand=random(seed^0x61c33a6)
     const [capacity,damage]=upgrades.map((u,i)=>u.values[profile.levels[i]])
     this.capacity=capacity
-    this.kit=kits[profile.equipped]
-    this.baseDamage=this.kit.power+damage
+    const equipped=kits[profile.equipped]
+    this.primary=equipped&&equipped!==pistol?equipped:null
+    this.sidearm=profile.owned[pistol.id]||profile.equipped===pistol.id
+    this.pistolRounds=this.sidearm?pistol.rounds:0
+    this.slot=this.sidearm?2:3
+    if(this.primary&&(!this.sidearm||ammoCount(profile.ammunition)))this.slot=1
+    this.bonusDamage=damage
+    this.holstered=[]
+    this.switching=null
+    this.swing=null
+    this.beat=0
+    this.pulse=0
     this.ammunition=readAmmo(profile.ammunition)
     this.player={...this.world.spawn,y:0,yaw:0,pitch:-.045,height:1.78,eye:1.56,health:100,
       stamina:100,exhausted:false,crouch:false,sprint:false,grounded:true,vy:0,speed:0,walk:0,
@@ -63,9 +76,19 @@ export class Raid {
     this.walkSound=0
   }
   get timeLeft(){return Math.max(0,this.map.limit-this.elapsed)}
-  get damage(){return ammoDamage(this.baseDamage,this.ammunition.grade)}
-  get reserve(){return ammoCount(this.ammunition)-this.player.ammo}
-  loadSize(grade){return Math.min(this.kit.charge,this.ammunition.counts[grade])}
+  get kit(){return this.slot===1?this.primary:this.slot===2?pistol:knife}
+  get guns(){return [this.primary,this.sidearm&&pistol].filter(Boolean)}
+  get baseDamage(){return this.kit.power+this.bonusDamage}
+  get grade(){return this.kit===pistol?0:this.ammunition.grade}
+  get damage(){return this.kit===knife?knife.power:ammoDamage(this.baseDamage,this.grade)}
+  get reserve(){
+    if(this.kit===knife)return 0
+    return (this.kit===pistol?this.pistolRounds:ammoCount(this.ammunition))-this.player.ammo
+  }
+  loadSize(grade){
+    if(this.kit===pistol)return Math.min(pistol.charge,this.pistolRounds)
+    return Math.min(this.kit.charge||0,this.ammunition.counts[grade]||0)
+  }
   *blastTargets(){
     for(const e of this.enemies)if(e.hp&&e.target)yield e.target
     for(const shot of this.shots)if(shot.target)yield shot.target
@@ -80,10 +103,12 @@ export class Raid {
     p.zoom=step?clamp(p.zoom+step,0,zoom.length-1):(p.zoom+1)%zoom.length
   }
   fieldOfView(base,aim=this.player.aim){
+    if(this.kit===knife)return base
     const aimed=this.kit.fov??2*Math.atan(Math.tan(base*Math.PI/360)/this.magnification)*180/Math.PI
     return mix(base,aimed,aim)
   }
   get spread(){
+    if(this.kit===knife)return 0
     const hip=this.kit.hip*(1+Math.min(this.player.speed,5)*.075)
     return mix(hip,this.kit.spread,clamp(this.player.aim/aimReady,0,1))
   }
@@ -98,7 +123,7 @@ export class Raid {
   say(message){this.events.push({type:'message',message})}
   look(dx,dy) {
     const p=this.player
-    const factor=mix(1,this.kit.zoom?1/this.magnification:this.kit.fov/74,p.aim)
+    const factor=mix(1,this.kit.zoom?1/this.magnification:(this.kit.fov||74)/74,p.aim)
     p.yaw=wrapAngle(p.yaw+dx*factor)
     p.pitch=clamp(p.pitch-dy*factor,-1.42,1.42)
     this.limitLean()
@@ -127,7 +152,7 @@ export class Raid {
     const a=this.action
     const shouldering=this.kit.bolt&&a&&a.duration-a.t<=.17&&
       (a.type==='reload'||a.type==='bolt'&&!a.reload&&p.ammo>0)
-    p.aiming=!!input.aim&&(!a||shouldering)
+    p.aiming=this.kit!==knife&&!this.switching&&!!input.aim&&(!a||shouldering)
     p.aim=ease(p.aim,p.aiming?1:0,18,dt)
     p.lean=ease(p.lean,this.action?0:clamp(input.lean||0,-1,1),14,dt)
     const speed=p.crouch?2.15:p.sprint?7.55:p.aim>.5||input.lean?2.6:4.68
@@ -180,7 +205,7 @@ export class Raid {
     return best
   }
   startAction(type,grade) {
-    if(this.result||this.opened)return
+    if(this.result||this.opened||this.switching||this.swing)return
     const p=this.player
     if(this.action){
       if(type==='reload'&&grade==null&&this.action.type==='bolt'&&p.ammo<this.loadSize(this.ammunition.grade)){
@@ -193,9 +218,10 @@ export class Raid {
       if(p.health>=100) return this.say('生命值已满')
       this.action={type,label:'使用医疗包',duration:1.65,t:0}
     } else if(type==='reload'){
-      grade??=availableGrade(this.ammunition)
-      if(!Number.isInteger(grade)||!this.ammunition.counts[grade])return
-      if(grade===this.ammunition.grade&&p.ammo===this.loadSize(grade))return
+      if(this.kit===knife)return
+      grade??=this.kit===pistol?0:availableGrade(this.ammunition)
+      if(!Number.isInteger(grade)||!this.loadSize(grade)||this.kit===pistol&&grade!==0)return
+      if(grade===this.grade&&p.ammo===this.loadSize(grade))return
       this.action={type,grade,label:'装填'+ammoGrades[grade].name,duration:this.kit.reload,t:0}
     } else if(type==='interact'){
       const cache=this.findInteraction()
@@ -235,20 +261,20 @@ export class Raid {
       this.events.push({type:'found',tier:items[id].tier})
     }
   }
-  #transfer(source,index,intoSafe){
-    if(this.result||!Number.isInteger(index)||source?.[index]===undefined)return false
-    const dest=intoSafe?this.secure:this.bag
-    const next=[...dest,source[index]]
-    const layout=intoSafe?pack(next,secureCapacity,secureColumns):pack(next,this.capacity)
-    if(!layout)return false
-    const [id]=source.splice(index,1)
-    dest.push(id)
-    if(isRelic(id)&&!this.inspected.has(id)&&!this.pendingInspections.includes(id))this.pendingInspections.push(id)
+  moveItem(from,index,to,target){
+    const plan=planMove(this,from,index,to,target)
+    if(!plan)return false
+    const {id}=plan
+    applyMove(plan)
+    if(to==='ground')this.groundPile().items.push(id)
+    if((to==='bag'||to==='secure')&&isRelic(id)&&!this.inspected.has(id)&&!this.pendingInspections.includes(id)){
+      this.pendingInspections.push(id)
+    }
     return true
   }
   updateInspection(dt,input){
     if(this.opened||input.browsing)return
-    if(input.fire||input.aim||input.action||this.action){
+    if(input.fire||input.aim||input.action||this.action||this.switching||this.swing){
       this.inspection=null
       return
     }
@@ -265,30 +291,32 @@ export class Raid {
     }
   }
   take(index,intoSafe=false){
-    return this.#transfer(this.opened?.items,index,intoSafe)
+    return this.moveItem('loot',index,intoSafe?'secure':'bag')
   }
   store(index){
-    return this.#transfer(this.bag,index,true)
+    return this.moveItem('bag',index,'secure')
   }
   retrieve(index){
-    return this.#transfer(this.secure,index,false)
+    return this.moveItem('secure',index,'bag')
   }
   takeAll(){
     if(!this.opened)return false
-    this.opened.items.sort(byValue)
-    for(let i=0;i<this.opened.items.length;)if(!this.take(i))i++
+    const list=this.opened.items
+    for(const id of [...list].sort(byValue))this.take(list.indexOf(id))
     return emptyCache(this.opened)
   }
-  drop(index) {
-    if(this.bag[index]===undefined)return
-    let dest=this.opened||this.caches.find(c=>c.kind==='drop'&&distance(c,this.player)<.65&&Math.abs(c.y-this.player.y)<.55)
+  drop(index){
+    return this.moveItem('bag',index,this.opened?'loot':'ground')
+  }
+  groundPile(){
+    let dest=this.caches.find(c=>c.kind==='drop'&&distance(c,this.player)<.65&&Math.abs(c.y-this.player.y)<.55)
     if(!dest) {
       const p=this.player
       const y=p.y-wallDistance(this.world.walls,p,{x:0,y:-1,z:0},p.y)
       dest={x:p.x,z:p.z,y,kind:'drop',opened:true,items:[],pending:[],scan:0}
       this.caches.push(dest)
     }
-    dest.items.push(...this.bag.splice(index,1))
+    return dest
   }
   updateAction(dt,input){
     const a=this.action
@@ -312,7 +340,7 @@ export class Raid {
       else if(a.reload)this.startAction('reload')
     }
     if(a.type==='reload') {
-      this.ammunition.grade=a.grade
+      if(this.kit!==pistol)this.ammunition.grade=a.grade
       this.player.ammo=this.loadSize(a.grade)
       this.events.push({type:'charged'})
     }
@@ -330,16 +358,85 @@ export class Raid {
       this.say('电源已接通，前往'+this.world.exits[0].name+'撤离')
     }
   }
+  switchWeapon(slot){
+    if(this.result||this.opened||![1,2,3].includes(slot)||slot===this.slot)return false
+    if(slot===1&&!this.primary){
+      this.say('主武器位为空，可在战备仓库装备')
+      return false
+    }
+    const p=this.player
+    if(slot===2&&!this.sidearm){
+      this.sidearm=true
+      this.pistolRounds=pistol.rounds
+      this.events.push({type:'claimed'})
+      this.say('已免费领取星火手枪')
+    }
+    // 每个武器位保留弹匣余量、冷却和未完成的拉栓动作。
+    const bolt=this.switching?this.holstered[this.slot]?.bolt:this.action?.type==='bolt'?this.action:null
+    this.holstered[this.slot]={ammo:p.ammo,ready:this.elapsed+p.cooldown,bolt}
+    const prev=this.kit
+    const saved=this.holstered[slot]
+    this.slot=slot
+    p.ammo=saved?.ammo??this.loadSize(this.grade)
+    p.cooldown=Math.max(0,(saved?.ready||0)-this.elapsed)
+    this.action=null
+    this.swing=null
+    this.inspection=null
+    this.switching={prev,t:0,duration:switchTime,attack:false}
+    this.events.push({type:'switch'})
+    return true
+  }
+  updateWeapon(dt,input){
+    const change=this.switching
+    if(change){
+      change.t+=dt
+      if(input.fire)change.attack=true
+      if(this.opened||input.browsing)change.attack=false
+      if(change.t+1e-8<change.duration)return
+      this.switching=null
+      this.action=this.holstered[this.slot]?.bolt||null
+      if(this.kit!==knife&&!this.player.ammo&&!this.action)this.reloadEmpty()
+      if(change.attack&&!input.fire)this.fire()
+    }
+    const swing=this.swing
+    if(!swing)return
+    swing.t+=dt
+    if(!swing.struck&&swing.t>=.15){
+      swing.struck=true
+      const p=this.player
+      for(const offset of [0,-.16,.16,-.32,.32]){
+        const strike=this.target(direction(p.yaw+offset,p.pitch))
+        if(!strike.hit)continue
+        this.damageEnemy(strike,'slash')
+        break
+      }
+    }
+    if(swing.t>=swing.duration)this.swing=null
+  }
   fire() {
     const p=this.player
-    if(p.cooldown>0||this.action||this.opened||this.result)return
+    if(p.cooldown>0||this.action||this.opened||this.result||this.switching)return
+    if(this.kit===knife){
+      p.cooldown=knife.cooldown
+      this.swing={t:0,duration:.45,struck:false}
+      this.events.push({type:'swing'})
+      this.makeNoise(4)
+      return
+    }
     if(p.ammo<=0)return this.startAction('reload')
     p.cooldown=this.kit.cooldown
     p.ammo--
-    this.ammunition.counts[this.ammunition.grade]--
+    if(this.kit===pistol)this.pistolRounds--
+    else this.ammunition.counts[this.ammunition.grade]--
     this.makeNoise(23)
     const angle=this.spreadRand()*Math.PI*2, offset=this.spread*Math.sqrt(this.spreadRand())
-    const v=direction(p.yaw+Math.cos(angle)*offset/Math.cos(p.pitch),p.pitch+Math.sin(angle)*offset),o=this.eye
+    const v=direction(p.yaw+Math.cos(angle)*offset/Math.cos(p.pitch),p.pitch+Math.sin(angle)*offset)
+    this.damageEnemy(this.target(v),'fire')
+    if(this.kit.bolt)this.action={type:'bolt',label:'拉栓',duration:this.kit.cooldown,t:0}
+    else if(!p.ammo)this.reloadEmpty()
+  }
+  target(v){
+    const o=this.eye
     let range=wallDistance(this.world.walls,o,v,this.kit.range),hit=null
     for(const e of this.enemies) {
       if(e.hp<=0)continue
@@ -350,6 +447,9 @@ export class Raid {
       hit=e
     }
     const point={x:o.x+v.x*range,y:o.y+v.y*range,z:o.z+v.z*range}
+    return {hit,point}
+  }
+  damageEnemy({hit,point},type){
     if(hit) {
       hit.hp=Math.max(0,Math.round((hit.hp-this.damage)*10)/10)
       if(hit.hp===0){
@@ -361,12 +461,10 @@ export class Raid {
         this.alert(hit)
       }
     }
-    this.events.push({type:'fire',kit:this.kit.id,point,hit,kill:hit?.hp===0})
-    if(this.kit.bolt)this.action={type:'bolt',label:'拉栓',duration:this.kit.cooldown,t:0}
-    else if(!p.ammo)this.reloadEmpty()
+    this.events.push({type,kit:this.kit.id,point,hit,kill:hit?.hp===0})
   }
   reloadEmpty(){
-    if(!this.startAction('reload'))this.say('子弹已用完，回大厅可免费领取白弹')
+    if(!this.startAction('reload'))this.say(this.kit===pistol?'手枪白弹已用完，可切换主武器或短刀':'主武器缺弹，可切换手枪或短刀')
   }
   remember(e,target,seconds){
     if(e.alert<=0){
@@ -556,6 +654,18 @@ export class Raid {
     this.result=result
     this.events.push({type:'result',result})
   }
+  heartbeat(dt){
+    if(this.player.health>lowHealth||this.result){
+      this.beat=this.pulse=0
+      return
+    }
+    this.beat-=dt
+    if(this.beat<=0){
+      this.beat=.54+.38*this.player.health/lowHealth
+      this.pulse=1
+      this.events.push({type:'heartbeat'})
+    }else this.pulse=Math.max(0,this.pulse-dt*2.5)
+  }
   step(dt,input={}) {
     if(this.result)return
     this.elapsed+=dt
@@ -563,16 +673,19 @@ export class Raid {
     if(this.opened)this.advanceSearch(dt)
     this.updateInspection(dt,input)
     // 操作面板时保持原有蹲姿，重力、治疗、敌人和撤离仍按行动时间推进。
-    if(this.opened||input.browsing)input={crouch:this.player.crouch}
+    if(this.opened||input.browsing)input={crouch:this.player.crouch,browsing:true}
+    if(input.slot)this.switchWeapon(input.slot)
     this.underFire=Math.max(0,this.underFire-dt)
     this.player.cooldown=Math.max(0,this.player.cooldown-dt)
     this.travel(dt,input)
     this.nearby=this.findInteraction()
     if(input.action)this.startAction(input.action)
     this.updateAction(dt,input)
+    this.updateWeapon(dt,input)
     if(input.fire)this.fire()
     this.enemiesTick(dt)
     this.shotsTick(dt)
+    this.heartbeat(dt)
     if(this.result)return
     const zone=this.world.exits.find(e=>distance(e,this.player)<=e.radius)
     if(!this.powered){

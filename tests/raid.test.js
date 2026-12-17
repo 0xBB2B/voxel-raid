@@ -494,10 +494,9 @@ test('加密箱和重装哨兵的掉落有稀有保底，最高价值物资排�
     for(const group of [vault,heavy])assert.deepEqual(group,[...group].sort((a,b)=>b-a))
   }
 })
-test('四种装备的弹匣容量、紫弹伤害、自动换弹和升级一致',()=>{
-  for(const k of kits) {
+test('三种主武器的弹匣容量、紫弹伤害、自动换弹和升级一致',()=>{
+  for(const k of kits.filter(kit=>kit.price)) {
     const p=newProfile()
-    if(k.price===0)p.money=0
     if(k.id)assert.ok(equip(p,k.id))
     p.money=12000
     assert.ok(buy(p,1))
@@ -716,7 +715,7 @@ test('全部拾取优先高价值，剩余空间放不下大件时会继续找�
   assert.equal(r.takeAll(),false)
   assert.equal(r.used,r.capacity)
   assert.equal(r.bag.at(-1),9)
-  assert.deepEqual(c.items,[10,5])
+  assert.deepEqual(c.items,[5,10])
   r.drop(0)
   assert.equal(r.takeAll(),false)
   assert.equal(r.bag.at(-1),5)

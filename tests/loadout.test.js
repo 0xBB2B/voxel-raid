@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, buyAmmo, emptyAmmo } from '../src/ammo.js'
-import { buyArmor, buyMedkit, canClaimPistol, equip, kits, minWeaponPrice, newProfile, pistol, readProfile, settle } from '../src/progress.js'
+import { buyArmor, buyMedkit, canClaimPistol, equip, kits, newProfile, pistol, readProfile, settle } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
 
 const reload=p=>readProfile(JSON.stringify(p))
@@ -50,35 +50,36 @@ test('旧档已有武器保留，初始步枪只赠送一次，余额恰好够�
   assert.equal(old.equipped,2)
   const p=newProfile()
   p.money=1000
-  assert.equal(minWeaponPrice,1000)
-  assert.equal(kits[0].price,minWeaponPrice)
+  assert.equal(kits[0].price,1000)
   loseGear(p)
   const saved=reload(p)
-  assert.equal(canClaimPistol(saved),false)
-  assert.equal(equip(saved,pistol.id),false)
-  assert.equal(equip(saved,0),true)
+  assert.ok(canClaimPistol(saved))
+  assert.ok(equip(saved,pistol.id))
+  assert.ok(equip(saved,0))
   assert.equal(saved.money,0)
-  assert.equal(canClaimPistol(saved),true)
+  assert.equal(saved.equipped,0)
+  assert.equal(saved.owned[pistol.id],true)
   assert.equal(ammoCount(saved.ammunition),0)
 })
 
-test('余额不足时可免费领一把手枪，无弹附送 16 发白弹，死亡后可再领且不会重复结算',()=>{
-  for(const money of [0,minWeaponPrice-1]){
+test('任意余额可免费领手枪，独立配发 96 发白弹，死亡后可再领',()=>{
+  for(const money of [0,999,1000,123456]){
     const p=newProfile()
     p.money=money
     loseGear(p)
     for(let i=0;i<2;i++){
-      assert.equal(equip(p,0),false)
       assert.ok(canClaimPistol(p))
       assert.ok(equip(p,pistol.id))
       assert.equal(canClaimPistol(p),false)
       assert.equal(equip(p,pistol.id),false)
       assert.equal(p.money,money)
-      assert.deepEqual(p.ammunition,{grade:0,counts:[16,0,0,0,0]})
+      assert.deepEqual(p.ammunition,emptyAmmo())
       const r=new Raid(reload(p),39)
       assert.equal(r.kit,pistol)
-      assert.deepEqual([r.player.ammo,r.reserve],[16,0])
+      assert.deepEqual([r.grade,r.player.ammo,r.reserve,r.pistolRounds],[0,16,80,96])
+      assert.equal(r.switchWeapon(1),false)
       r.fire()
+      assert.equal(r.pistolRounds,95)
       r.hit(1000,{x:0,z:1})
       assert.equal(settle(p,r).win,false)
       assert.equal(p.owned[pistol.id],false)
@@ -89,46 +90,67 @@ test('余额不足时可免费领一把手枪，无弹附送 16 发白弹，死�
   }
 })
 
-test('已有子弹时领手枪不改变弹药，仓库重新装备也不补弹，成功撤离保留手枪',()=>{
+test('手枪与主武器同时装备，保留所选主武器和满额主弹，撤离后下局配齐手枪弹',()=>{
   const p=newProfile()
   assert.ok(buyAmmo(p,4,210))
   assert.ok(equip(p,pistol.id))
+  assert.equal(p.equipped,0)
   assert.equal(ammoCount(p.ammunition),300)
   assert.equal(p.ammunition.grade,4)
   const r=new Raid(p,39)
   r.fire()
+  r.switchWeapon(2)
+  r.updateWeapon(.4,{})
+  r.fire()
+  assert.equal(r.pistolRounds,95)
   r.finish('win')
   settle(p,r)
   assert.equal(ammoCount(p.ammunition),299)
   assert.equal(p.ammunition.counts[4],209)
   const saved=reload(p)
-  assert.equal(saved.equipped,pistol.id)
+  assert.equal(saved.equipped,0)
+  assert.equal(saved.owned[pistol.id],true)
+  assert.equal(equip(saved,pistol.id),false)
   saved.ammunition=emptyAmmo()
-  saved.money=3000
-  assert.ok(equip(saved,0))
-  assert.ok(equip(saved,pistol.id))
-  assert.equal(ammoCount(saved.ammunition),0)
-  assert.equal(saved.money,3000)
+  const next=new Raid(saved,38)
+  assert.deepEqual([next.slot,next.pistolRounds,next.reserve],[2,96,80])
+  assert.equal(ammoCount(next.ammunition),0)
 })
 
-test('手枪射速低于步枪、高于狙击枪，每匣 16 发且使用有限备用弹',()=>{
+test('手枪每匣 16 发，打完六匣后换枪和换弹都不能补充，主武器金弹保持不变',()=>{
   const p=newProfile()
-  p.money=0
-  assert.ok(equip(p,pistol.id))
+  assert.ok(buyAmmo(p,4,210))
   const r=new Raid(p,105)
   r.enemies=[]
+  assert.ok(r.switchWeapon(2))
+  r.updateWeapon(.4,{})
   assert.equal(r.player.ammo,16)
   assert.ok(kits[0].cooldown<pistol.cooldown&&pistol.cooldown<kits[2].cooldown)
   const times=[]
-  for(let frame=0;frame<360&&!r.action;frame++){
-    const count=ammoCount(r.ammunition)
+  for(let frame=0;frame<2400;frame++){
+    const count=r.pistolRounds
     r.step(1/60,{fire:true})
-    if(ammoCount(r.ammunition)<count)times.push(r.elapsed)
+    if(r.pistolRounds<count)times.push(r.elapsed)
+    if(times.length===1)assert.equal(r.startAction('reload',4),undefined)
+    if(r.action){
+      assert.equal(r.action.grade,0)
+      assert.equal(r.player.ammo,0)
+      assert.equal(r.reserve,96-times.length)
+    }
   }
-  assert.equal(times.length,16)
-  for(let i=1;i<times.length;i++)assert.ok(Math.abs(times[i]-times[i-1]-.28)<1/60)
-  assert.equal(r.action.type,'reload')
-  assert.equal(r.reserve,74)
-  r.updateAction(pistol.reload,{})
-  assert.deepEqual([r.player.ammo,r.reserve],[16,58])
+  assert.equal(times.length,96)
+  for(let i=1;i<times.length;i++){
+    const delay=times[i]-times[i-1]
+    assert.ok(Math.abs(delay-(i%16?.28:pistol.reload))<1/60)
+  }
+  assert.deepEqual([r.grade,r.pistolRounds,r.player.ammo,r.reserve],[0,0,0,0])
+  for(const slot of [1,3,2]){
+    r.step(.01,{slot})
+    r.updateWeapon(.4,{})
+  }
+  assert.equal(r.startAction('reload'),undefined)
+  assert.equal(r.player.ammo,0)
+  assert.equal(r.pistolRounds,0)
+  assert.equal(r.events.filter(e=>e.type==='claimed').length,1)
+  assert.deepEqual(r.ammunition,p.ammunition)
 })

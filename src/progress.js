@@ -1,5 +1,5 @@
 import { clamp, pick } from './util.js'
-import { ammoCount, buyAmmo, emptyAmmo, readAmmo } from './ammo.js'
+import { emptyAmmo, readAmmo } from './ammo.js'
 
 export const items = [
   {name:'铜线圈', price:40, tier:0, art:'coil', w:1,h:1},
@@ -24,15 +24,15 @@ export const tiers = [
   ['白','#e0e9ef',.55],['绿','#60e2a2',.95],['蓝','#66bbff',1.45],
   ['紫','#cd8bff',2.1],['黄','#ffc83d',2.95],['红','#ff635d',4.2]
 ]
-export const pistol={id:3,name:'星火手枪',tag:'射速中下',price:0,power:24,charge:16,cooldown:.28,reload:1.17,fov:55,range:32,spread:.005,hip:.062,color:'#71caff'}
+export const pistol={id:3,name:'星火手枪',tag:'副武器',price:0,power:24,charge:16,rounds:96,cooldown:.28,reload:1.17,fov:55,range:32,spread:.005,hip:.062,color:'#71caff'}
 export const kits = [
   {id:0,name:'脉冲步枪',tag:'均衡',price:1000,power:27,charge:24,cooldown:.126,reload:1.34,fov:45,range:85,spread:.003,hip:.086,color:'#ffad27'},
   {id:1,name:'蜂鸣冲锋枪',tag:'腰射稳定',price:1650,power:19,charge:42,cooldown:.066,reload:1.58,fov:54,range:40,spread:.005,hip:.033,color:'#60e7db'},
   {id:2,name:'棱镜狙击枪',tag:'变倍镜',price:2300,power:96,charge:10,bolt:true,cooldown:.9,reload:1.82,zoom:[2,4,8],range:165,spread:.00065,hip:.153,color:'#cea3ff'},
   pistol
 ]
-export const minWeaponPrice=Math.min(...kits.filter(k=>k.price>0).map(k=>k.price))
-export const canClaimPistol=p=>!p.owned[pistol.id]&&p.money<minWeaponPrice
+export const knife={id:4,name:'破晓短刀',power:55,range:2.4,cooldown:.52}
+export const canClaimPistol=p=>!p.owned[pistol.id]
 export const upgrades = [
   {name:'扩容背包',icon:'pack',stat:'背包格数',showValues:true,values:[12,16,20,24],prices:[2500,6800,12600]},
   {name:'脉冲增幅',icon:'bolt',stat:'提升武器伤害',values:[0,3,7,11],prices:[4000,9600,16800]}
@@ -173,16 +173,13 @@ export function readProfile(data,onRefund){
 export function equip(profile,id){
   const kit=kits[id]
   if(!Number.isInteger(id)||!kit||profile.equipped===id)return false
+  if(kit===pistol&&profile.owned[id])return false
   if(!profile.owned[id]){
     if(profile.money<kit.price)return false
-    if(kit===pistol){
-      if(!canClaimPistol(profile))return false
-      if(!ammoCount(profile.ammunition))buyAmmo(profile,0,pistol.charge)
-    }
     profile.money-=kit.price
     profile.owned[id]=true
   }
-  profile.equipped=id
+  if(kit!==pistol||profile.equipped<0)profile.equipped=id
   return true
 }
 export function buy(profile,id){
@@ -227,8 +224,9 @@ export function settle(profile,raid) {
     const part=raid.player.gear[slot]
     profile.gear[slot]=win&&part.hp?{...part}:emptyGear()
   }
+  if(win&&raid.sidearm)profile.owned[pistol.id]=true
   if(!win) {
-    profile.owned[raid.kit.id]=false
+    for(const gun of raid.guns)profile.owned[gun.id]=false
     profile.equipped=-1
   }
   const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value,secured:worth(raid.secure)}

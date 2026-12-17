@@ -3,7 +3,7 @@ import { atmosphere, Blocks, group, shade, glow, disposeTree, tint } from './blo
 import { warden } from './warden.js'
 import { cameraMotion } from './camera.js'
 import { pulseModel } from './hero.js'
-import { pistol } from './progress.js'
+import { knife, pistol } from './progress.js'
 import { buildEnvironment } from './environment.js'
 import { crate } from './scenery.js'
 import { blastRadius, emptyCache, inspectionTime } from './raid.js'
@@ -131,6 +131,47 @@ function boltAction(model){
   }
 }
 
+function knifeView(scene,camera,node){
+  const b=new Blocks(1.8)
+  // 深色刀脊、浅色刃面和发光嵌条。
+  b.box(0,0,0,2.1,7.52,.55,0x516675)
+  b.box(-1.09,.75,0,.44,6.78,.38,0xe5faff)
+  b.box(.87,0,0,.55,8.06,.66,0x243641)
+  for(let j=0;j<5;j++){
+    const w=2.2-j*.4
+    b.box(.94-w/2,7.5+j*.48,0,w,.48,.46,0x718996)
+    b.box(.86-w,7.5+j*.48,0,.38,.48,.33,0xe5faff)
+  }
+  b.box(.21,1.2,0,.26,6.53,.6,0x7dffe7,-1.12)
+  b.box(-.52,1.23,0,.52,5.48,.58,0x94b7c7)
+  for(let j=0;j<3;j++)b.box(1.16,.9+j*.76,0,.42,.43,.47,0x263840)
+  b.box(0,-.54,0,4.38,.86,1.24,0x18252f)
+  b.box(0,.13,0,3.94,.24,1.09,0xfc9e24)
+  b.box(0,-6.7,0,1.84,6.26,1.3,0x34454b)
+  b.box(0,-6.68,0,2.2,.58,1.52,0xf39821)
+  b.box(.59,-5.66,.24,3.54,4.67,3.41,0x212d30)
+  for(let i=0;i<4;i++){
+    b.box(-.96,-5.34+i*1.07,.57,2.06,.94,2.78,0x3a4948)
+    b.box(-1.76,-5.15+i*1.07,1.18,.73,.6,1.62,0x596557)
+  }
+  b.box(.72,-2.52,1.86,2.76,1.35,.96,0x4a5757)
+  b.beam([1.2,-4.5,0],[7,-13,7.2],4.33,0x536040)
+  b.beam([1.54,-4.92,.54],[2.45,-6.35,1.7],4.56,0x223036)
+  b.mesh(node,false,false)
+  node.scale.setScalar(.031)
+  return {scene,camera,update(p,action,_dt,shake,swing){
+    const t=swing?swing.t/swing.duration:0
+    const ramp=(start,end)=>T.MathUtils.smoothstep(t,start,end)
+    const cut=ramp(.14,.48)-ramp(.51,1),lift=ramp(0,.15)-ramp(.15,.38)
+    const reach=Math.sin(t*Math.PI),narrow=clamp(1-camera.aspect,0,.65)
+    const lower=action?Math.sin(action.t/action.duration*Math.PI):0
+    const bob=shake?Math.sin(p.walk)*Math.min(1,p.speed*.2)*.012:0
+    node.position.set((.26-.25*narrow)*(1-1.82*cut)+.052*lift,
+      -.198-.17*narrow+.1*reach+.057*lift-.23*lower+bob,-.64-.26*narrow-.13*reach)
+    node.rotation.set(-.32-.91*reach,.17-.72*cut,.73-.69*lift+.84*cut-.45*lower,'YXZ')
+  }}
+}
+
 function handsView(kit) {
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(59,1,.008,10)
@@ -139,6 +180,7 @@ function handsView(kit) {
   const amb=new T.HemisphereLight(0xe2f2ff,0xbeb9ac,2.08)
   scene.add(light,amb)
   const node=group(scene)
+  if(kit===knife)return knifeView(scene,camera,node)
   const model=group(node)
   model.rotation.y=-Math.PI/2
   model.scale.setScalar(.037)
@@ -292,6 +334,7 @@ function effects(scene) {
         const start=new T.Vector3(.19,-.13,-.9).applyQuaternion(camera.quaternion).add(camera.position)
         trace(start,e.point,e.kit===2?.055:.025,.06,e.kit===2?6:e.kit===1?4:1)
       }
+      if(e.type==='slash')burst(e.point,e.kill?23:8)
       if(e.type==='impact'){
         if(e.origin)trace(e.origin,e.point,.015,.095,2,e.hit?1.2:0)
         if(!e.hit)burst(e.point,4)
@@ -344,7 +387,9 @@ export function createView(raid) {
   const {sun,sky}=atmosphere(scene,{winter:raid.map.winter})
   sun.shadow.autoUpdate=false
   const environment=buildEnvironment(scene,raid.world)
-  const hands=handsView(raid.kit),fx=effects(scene)
+  const models=new Map([raid.primary,pistol,knife].filter(Boolean).map(kit=>[kit,handsView(kit)]))
+  let hands=models.get(raid.kit)
+  const fx=effects(scene)
   let inspection
   const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite):drone(scene))
   const crates=[]
@@ -362,14 +407,17 @@ export function createView(raid) {
   return {
     scene,camera,sun,capture:motion.capture,
     resize(w,h){
-      hands.camera.aspect=camera.aspect=w/h
-      hands.camera.fov=59+26*clamp(1-w/h,0,.66)
-      hands.camera.updateProjectionMatrix()
+      camera.aspect=w/h
+      for(const model of models.values()){
+        model.camera.aspect=camera.aspect
+        model.camera.fov=59+26*clamp(1-w/h,0,.66)
+        model.camera.updateProjectionMatrix()
+      }
       camera.updateProjectionMatrix()
       lastShadowX=Infinity
     },
     event(e) {
-      if(e.type==='fire')hands.fire()
+      if(e.type==='fire')models.get(raid.kit).fire()
       fx.event(e,camera)
     },
     update(dt,steady,alpha){
@@ -393,7 +441,13 @@ export function createView(raid) {
       enemies.forEach((fn,i)=>fn(raid.enemies[i],t))
       while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
       crates.forEach(fn=>fn(t))
-      hands.update(pose,raid.action,dt,!steady)
+      const change=raid.switching
+      const progress=change?change.t/change.duration:1
+      const lower=change?Math.sin(progress*Math.PI):0
+      hands=models.get(progress<.5?change.prev:raid.kit)
+      hands.scene.position.y=-lower*.82
+      hands.scene.rotation.z=-lower*.38
+      hands.update(pose,raid.action,dt,!steady,raid.swing)
       this.aim=pose.aim
       if(raid.inspection){
         inspection??=createInspection()
@@ -412,7 +466,7 @@ export function createView(raid) {
     dispose(){
       sun.shadow.dispose()
       disposeTree(scene)
-      disposeTree(hands.scene)
+      for(const model of models.values())disposeTree(model.scene)
       if(inspection)disposeTree(inspection.scene)
       fx.dispose()
     }

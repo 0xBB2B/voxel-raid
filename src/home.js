@@ -15,8 +15,8 @@ export function ammoEntry(ammo){
 }
 
 export function startLabel(profile,ready){
-  if(!profile.owned[profile.equipped])return canClaimPistol(profile)?'免费领手枪':'选择武器'
-  return ammoCount(profile.ammunition)?ready:'补充子弹'
+  if(!profile.owned[profile.equipped]||!ammoCount(profile.ammunition))return canClaimPistol(profile)?'领手枪出战':'手枪出战'
+  return ready
 }
 
 export function homeContent(profile,map) {

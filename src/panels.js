@@ -3,8 +3,9 @@ import { ammoEntry, startLabel, toolButton } from './home.js'
 import { ammoArt, gearArt, itemArt } from './items.js'
 import { ammoCount, ammoGrades, ammoLimit } from './ammo.js'
 import { maps } from './maps.js'
-import { cargoNames } from './raid.js'
-import { armor, armorPrice, columns, isRelic, items, medkit, pack, protection, secureCapacity, secureColumns, tiers, upgrades, worth, kits, canClaimPistol, minWeaponPrice, pistol } from './progress.js'
+import { cargoGrid } from './cargo.js'
+import { cargoNames, lowHealth } from './raid.js'
+import { armor, armorPrice, isRelic, items, medkit, protection, secureCapacity, tiers, upgrades, worth, kits, canClaimPistol, pistol } from './progress.js'
 import { clockText, fmt } from './util.js'
 import { keycap } from './hud.js'
 import { galleryContent } from './gallery.js'
@@ -21,29 +22,29 @@ const livePanel=(title,symbol,main,foot,cls)=>panel(title,symbol,main,foot,cls,t
   <div class="live-status">
     <b id="live-state"></b>
     <span title="生命值">${icon('med')}<b id="live-hp"></b></span>
-    <span title="行动剩余时间">${icon('time')}<b id="live-time"></b></span>
+    ${cls.includes('loot')?'':`<span title="行动剩余时间">${icon('time')}<b id="live-time"></b></span>`}
   </div>`)
 const next=btn('back','返回','muted')
 export function guide(touch){
   const steps=[
     ['box','搜','靠近物资即可开箱，箱内逐件搜索。白、绿、蓝、紫、黄、红依次变稀有，越稀有搜得越久。'],
-    ['target','打','所有武器都能腰射，冲锋枪腰射最准。开镜更准。狙击枪每匣 10 发，每枪自动拉栓，可切换 2、4、8 倍镜。哨兵听到动静会追来。'],
+    ['target','打','所有枪械都能腰射，冲锋枪腰射最准。开镜更准。狙击枪每匣 10 发，每枪自动拉栓，可切换 2、4、8 倍镜。哨兵听到动静会追来。'],
     ['exit','撤','简单模式可以直接撤离。困难模式先到北侧大楼二层供电室拉闸。进入绿色撤离区停留 5 秒。']
   ]
   const keys=[['W A S D','移动'],['鼠标 / 方向键','转向'],['Q / E','按住左 / 右探头'],
-    ['左键','开火'],['右键','按住开镜'],['F','搜箱、拾取、拉闸'],
+    ['左键','开火 / 挥刀'],['1 / 2 / 3','主武器 / 手枪 / 短刀'],['右键','按住开镜'],['F','搜箱、拾取、拉闸'],
     ['Shift','按住冲刺'],['空格','跳跃'],['C','按住蹲下'],
     ['R','换弹'],['H','使用医疗包'],['Tab / B','背包 / 切换子弹'],['M','战术地图'],['Esc','暂停 / 继续 / 返回'],['P','暂停 / 继续'],['滚轮 / Z','狙击镜变倍']]
   return panel('行动指南','book',`
     <div class="steps">${steps.map(([i,t,s],j)=>`<div><h3>${icon(i)} 0${j+1}　${t}</h3><p>${s}</p></div>`).join('')}</div>
-    ${touch?'<p>左侧摇杆移动，推到底冲刺。轻点画面开火，长按连射，滑动转向。点「开镜」切换瞄准，使用狙击镜时点倍率切换。按住左右探头键可以侧身。靠近电闸后点「拉闸」。</p>':`
+    ${touch?'<p>左侧摇杆移动，推到底冲刺。点右下角切换武器，轻点画面开火或挥刀，长按连续攻击，滑动转向。点「开镜」切换瞄准，使用狙击镜时点倍率切换。按住左右探头键可以侧身。靠近电闸后点「拉闸」。</p>':`
       <div class="key-list">${keys.map(([k,t])=>`<div>${keycap(k)}<span>${t}</span></div>`).join('')}</div>`}
     <p>普通哨兵开火后很快就会命中。重装哨兵会标出炮弹落点，看到警报请离开红圈。炮弹撞到障碍会提前爆炸，墙和楼板能挡住爆炸伤害。</p>
     <p>搜物资、整理背包和查看地图时，行动仍在继续，哨兵也会攻击。关箱会保留搜索进度，已发现的物品可以先拿走。</p>
-    <p>在大厅「弹药补给」免费领白弹或购买其他等级的子弹。弹匣和备用弹合计最多 ${ammoLimit} 发。打开背包可切换子弹，当前等级打完后自动换上剩余等级最高的子弹。</p>
+    <p>在大厅「弹药补给」免费领白弹或购买其他等级的子弹。主武器弹匣和备用弹合计最多 ${ammoLimit} 发。打开背包可切换子弹，当前等级打完后自动换上剩余等级最高的子弹。</p>
     <p>医疗包需在大厅补给商店购买，使用后回复 ${medkit.heal} 点生命。</p>
-    <p>点击物品下方的「存入」，可将物资放进 2×2 安全箱。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
-    <p>余额不足 ${fmt(minWeaponPrice)} 行动币时，可在战备仓库免费领取一把${pistol.name}。没有子弹时附送 ${pistol.charge} 发白弹。</p>
+    <p>把物品拖到 2×2 安全箱里即可保护物资。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
+    <p>可在战备仓库免费领取星火手枪，或在行动中切到手枪位领取。手枪每局自带 ${pistol.rounds} 发独立白弹。短刀可近距离挥砍。生命值降至 ${lowHealth} 或以下时，屏幕边缘会泛红，并响起心跳声。</p>
     <p>红色物资只能收藏。在困难模式搜到后，关闭面板即可首次检视。带出后点击大厅右侧的箱子，在收藏室查看。</p>
     <p>成功撤离后，物资会存入战备仓库。搜过 3 个箱子可额外获得 800 行动币，击毁 2 个哨兵可再得 600。这两项委托均可选。</p>
   `,btn('back','知道了','gold-btn'),'wide')
@@ -73,23 +74,20 @@ export function selectMap(p) {
     </button>`).join('')}</div>
   `,`<p>选择地图后，在大厅开始行动。</p>${next}`,'wide')
 }
+const gridStyle=s=>`grid-column:${s.col+1}/span ${s.w};grid-row:${s.row+1}/span ${s.h}`
 function itemCard(id,index,action='',count=0,place=null){
   const item=items[id],[rarity,color]=tiers[item.tier]
-  const hint={take:'拾取',swap:'放回',drop:'放下',sell:'出售整组',retrieve:'取回背包'}[action]||''
+  const hint={take:'拾取',swap:'放回',store:'存入安全箱',sell:'出售整组',retrieve:'取回背包'}[action]||''
   const attr=action?`data-action="${action}-${index}"`:''
   const size=place||item
-  const grid=place?`grid-column:${place.col+1}/span ${place.w};grid-row:${place.row+1}/span ${place.h}`:''
-  const store=action==='take'?'keep':action==='swap'||action==='drop'?'store':''
   const tag=action?'button':'div'
   const title=`${hint} ${rarity}色 · ${item.name} · 占 ${size.w*size.h} 格`
-  const card=`<${tag} ${attr} class="item ${place?'packed':''} ${place?.h>1?'tall':''}" style="--tier:${color};${store?'':grid}" title="${title}">
+  return `<${tag} ${attr} class="item ${place?'packed':''} ${place?.h>1?'tall':''}"
+    ${place?`data-cargo="${index}" draggable="false"`:''}
+    style="--tier:${color};${place?gridStyle(place):''}" title="${title}">
     <span class="rarity">${rarity}</span>${count?`<i>×${count}</i>`:`<i>${size.w}×${size.h}</i>`}
     ${itemArt(item.art)}<b>${item.name}</b><small>${isRelic(id)?'<strong class="rare-label">仅收藏</strong>':cash(item.price)}</small>
   </${tag}>`
-  if(!store)return card
-  return `<div class="storable" style="${grid}">${card}
-    <button class="store-item" data-action="${store}-${index}" aria-label="将${item.name}存入安全箱" title="存入安全箱">${icon('lock')}存入</button>
-  </div>`
 }
 
 function inventory(list,capacity,action='',counts=null) {
@@ -122,11 +120,11 @@ export function ammoShop(p,quantity){
     </div>`
   }).join('')
   return panel('弹药补给','rounds',`
-    <h3><span>已携带　${total} / ${ammoLimit} 发</span>${cash(p.money)}</h3>
+    <h3><span>主武器　${total} / ${ammoLimit} 发</span>${cash(p.money)}</h3>
     <div class="ammo-meter">${ammoGrades.map((g,i)=>`<i style="width:${100*ammo.counts[i]/ammoLimit}%;background:${g.color}"></i>`).join('')}</div>
     <div class="amounts"><b>购买数量</b><div class="choice">${choices}</div></div>
     ${rows}
-    <p>新买的子弹优先使用，行动中可在背包里切换。点「退回」可按原价退回该等级的全部余弹。</p>
+    <p>主武器优先使用新购买的子弹，可在背包里切换。点「退回」原价退回该等级的余弹。手枪每局自带 ${pistol.rounds} 发白弹，单独计算。</p>
   `,`<p>${space?'弹匣内的子弹计入上限，还可带 '+space+' 发。':'已达上限，退回部分子弹后可再购买。'}</p>${btn('back','完成','gold-btn')}`,'wide ammo-shop')
 }
 
@@ -172,17 +170,17 @@ export function stash(p) {
     <div class="equipment">
       <h3>${p.equipped<0?'选择出战武器':'出战装备'} ${cash(p.money)}</h3>
       <div class="kits">${kits.map(k=>{
-        const active=p.equipped===k.id,owned=p.owned[k.id]
+        const owned=p.owned[k.id],active=k===pistol?owned:p.equipped===k.id
         const available=owned||(k===pistol?canClaimPistol(p):p.money>=k.price)
         const label=active?icon('check')+'已装备':owned?'装备':k===pistol?
-          (available?'免费领取并装备':'余额低于 '+fmt(minWeaponPrice)+' 币可领'):'购买并装备 '+cash(k.price)
+          '免费领取副武器':'购买并装备 '+cash(k.price)
         return `<button class="kit ${active?'equipped':''}" data-action="equip-${k.id}" style="--kit:${k.color}" ${active||!available?'disabled':''}>
           <b>${icon('bolt')}${k.name}<small>${k.tag}</small></b>
-          <span>弹匣 ${k.charge} 发　射程 ${k.range} 米</span>
+          <span>${k===pistol?'独立白弹 '+pistol.charge+' + '+(pistol.rounds-pistol.charge)+' 发':'弹匣 '+k.charge+' 发　射程 '+k.range+' 米'}</span>
           <div>${label}</div>
         </button>`
       }).join('')}</div>
-      <p>撤离失败会掉落出战武器、防具、子弹、医疗包和背包物资。安全箱和仓库内的物品会保留。</p>
+      <p>1 主武器　2 免费手枪　3 常备短刀。手枪每局配备 ${pistol.rounds} 发独立白弹。撤离失败会掉落随身枪械、防具、子弹、医疗包和背包物资。</p>
     </div>
     <div class="split storage">
       <section>
@@ -206,43 +204,38 @@ export function stash(p) {
   `,`${btn('gallery','收藏室')}${next}${btn('sell-all','出售全部 '+cash(total),'gold-btn',!stocked.length)}`,'large')
 }
 
-function bagGrid(list,capacity,cols,action){
-  const layout=pack(list,capacity,cols)
-  const cells=Array.from({length:capacity},(_,i)=>
+function container(r,zone,action,title,symbol,capacity){
+  const {cols,rows,layout,list}=cargoGrid(r,zone)
+  const slots=Array.from({length:cols*rows},(_,i)=>
     `<div class="slot" style="grid-column:${i%cols+1};grid-row:${Math.floor(i/cols)+1}"></div>`)
-  const packed=list.map((id,i)=>itemCard(id,i,action,0,layout[i]))
-  return `<div class="pack-grid" style="--cols:${cols}">${cells.join('')}${packed.join('')}</div>`
-}
-
-function securePanel(r){
-  return `<div class="secure">
-    <h3><span>${icon('lock')}安全箱　${r.secureUsed} / ${secureCapacity} 格</span>${cash(worth(r.secure))}</h3>
-    <div class="secure-body">${bagGrid(r.secure,secureCapacity,secureColumns,'retrieve')}
-      <p><b>死亡也能带出</b>点「存入」保护物资。点箱内物品可取回背包。</p>
-    </div>
-  </div>`
-}
-
-function discoveries(c){
-  const hidden=(c.pending||[]).map((_,i)=>i?
-    '<div class="item mystery"><strong>?</strong><b>待搜索</b></div>':
-    `<div class="item scanning">${icon('search')}<b>搜索中</b><time id="scan-time"></time></div>`)
-  const known=c.items.map((id,i)=>itemCard(id,i,'take'))
-  if(!known.length&&!hidden.length)return '<div class="empty-state">'+icon('check')+'物资已取完</div>'
-  return '<div class="item-grid">'+known.concat(hidden).join('')+'</div>'
+  const cards=layout.map((place,i)=>{
+    if(i<list.length)return itemCard(list[i],i,action,0,place)
+    const scanning=i===list.length
+    return `<div class="unknown ${scanning?'scanning':''}" style="${gridStyle(place)}">
+      <i>${place.w}×${place.h}</i>${scanning?icon('search'):'<strong>?</strong>'}
+      <span>${scanning?'搜索中':'待搜索'}</span></div>`
+  })
+  return `<section class="cargo cargo-${zone}" data-zone="${zone}">
+    <h3><span>${icon(symbol)}${title}</span><small>${capacity}</small></h3>
+    <div class="pack-grid" style="--cols:${cols}">${slots.join('')}${cards.join('')}</div>
+    <div class="cargo-value">${zone==='secure'?'<span>死亡保留</span>':zone==='loot'&&!layout.length?'<span>已取完</span>':''}${cash(worth(list))}</div>
+  </section>`
 }
 
 function ammoSelector(r){
   const ammo=r.ammunition,loading=r.action?.type==='reload'
   const buttons=ammoGrades.map(({name,color},i)=>{
     const count=ammo.counts[i],active=count>0&&ammo.grade===i
-    const state=loading&&r.action.grade===i?'装填中':active?'使用中':count?'切换':'无库存'
-    return `<button class="${active?'loaded':''}" style="--tier:${color}" data-action="load-${i}" ${active||!count?'disabled':''}>
+    let state='无库存'
+    if(count)state=r.slot===1?'切换':'备用'
+    if(active)state=r.slot===1?'使用中':'优先'
+    if(r.slot===1&&loading&&r.action.grade===i)state='装填中'
+    return `<button class="${active?'loaded':''}" style="--tier:${color}" data-action="load-${i}" ${active||!count||r.slot!==1?'disabled':''}>
       ${name}<b>${count}</b><small>${state}</small>
     </button>`
   }).join('')
   return `<section class="ammo-bag">
-    <h3><span>子弹　${ammoCount(ammo)} / ${ammoLimit} 发</span><small>点击切换等级</small></h3>
+    <h3><span>主武器弹药 · ${ammoCount(ammo)}</span><small>${r.slot===1?'点击切换':'切到主武器可换弹'}</small></h3>
     <div>${buttons}</div>
   </section>`
 }
@@ -251,31 +244,28 @@ export function inventoryPanel(r,loot){
   const c=r.opened
   const gear=Object.entries(r.player.gear).map(([slot,part])=>
     `<div style="--tier:${tiers[part.level-1]?.[1]||'#96aab7'}">${gearArt(slot,part.level)}<span>${armor[slot].name}<b>${gearStatus(slot,part)}</b></span></div>`).join('')
-  const content=`<section>
-    <h3><span>行动背包　${r.used} / ${r.capacity} 格</span>${cash(worth(r.bag))}</h3>
-    ${bagGrid(r.bag,r.capacity,columns,loot?'swap':'drop')}
-    <p>${loot?'点击背包物品放回。':'点击物品放到脚下，靠近后可以重新拾取。'}背包会自动整理。</p>
-    </section>`
-  if(!loot)return livePanel('背包管理','pack',`<div class="split find">
-      <section>${securePanel(r)}<div class="gear-status">${gear}</div></section>
-      <section>${ammoSelector(r)}${content}</section>
-    </div>`,
-    `<span class="subnote">医疗包 × ${r.player.meds}</span>${btn('back','关闭背包 '+keycap('Esc'),'gold-btn')}`,'bag-only')
+  const left=loot?container(r,'loot','take',cargoNames[c.kind],'box',
+    r.searchDuration?'逐件搜索':c.items.length+' 件'):`<section class="cargo supplies">
+    <h3><span>${icon('vest')}随身装备</span><small>医疗包 × ${r.player.meds}</small></h3>
+    <div class="gear-status">${gear}</div>${ammoSelector(r)}
+    <div class="side-ammo">手枪 · 独立白弹 <b>${r.sidearm?r.pistolRounds+' / '+pistol.rounds:'切换时免费领取'}</b></div>
+  </section>`
   const searching=!!r.searchDuration
-  const label=searching?'拾取已发现':c.items.length?'全部拾取':'完成搜索'
-  return livePanel('搜索物资','box',`
-    <div class="split find">
-      <section>
-        <h3>${cargoNames[c.kind]}${cash(worth(c.items))}</h3>
-        ${discoveries(c)}
-        <p>${searching?'逐件搜索，关箱保留进度。':'点击物品拾取。'}批量拾取只放入背包。</p>
-        ${securePanel(r)}
-        <div class="grade-line">${tiers.map(([name,color])=>`<span style="--tier:${color}">${name}</span>`).join('')}</div>
-        <p>越稀有，搜索越久。物品右上角标明占格大小。</p>
-      </section>
-      ${content}
-    </div>
-  `,`<span class="subnote">搜索时仍会受到攻击</span>${btn('back','关闭 '+keycap('Esc'))}${btn('all',label+' '+keycap('F'),'gold-btn',searching&&!c.items.length)}`,'large loot')
+  const label=searching?'拾取已发现':c?.items.length?'全部拾取':'完成搜索'
+  const bag=container(r,'bag',loot?'swap':'store','行动背包','pack',r.used+' / '+r.capacity)
+  const safe=container(r,'secure','retrieve','安全箱','lock',r.secureUsed+' / '+secureCapacity)
+  return livePanel(loot?'搜索物资':'背包管理',loot?'box':'pack',`
+    <div class="cargo-layout ${r.capacity>16?'expanded':''}">
+      ${left}
+      <div class="cargo-middle">${safe}
+        <div class="discard" data-zone="ground">${icon('trash')}<b>拖到此处丢弃</b></div>
+      </div>
+      ${bag}
+    </div>`,
+    `<span class="cargo-tip">拖动物品转移，拖出容器丢弃</span>
+     ${btn('back','关闭 '+keycap('Esc'),loot?'':'gold-btn')}
+     ${loot?btn('all',label+' '+keycap('F'),'gold-btn',searching&&!c.items.length):''}`,
+    loot?'inventory-panel loot':'inventory-panel')
 }
 export function records(p) {
   const s=p.stats,lv=Math.floor(p.xp/500)
@@ -293,7 +283,7 @@ export function pause(r) {
   `,'','slim')
 }
 export function confirmQuit(r){
-  return panel('放弃本次行动？','exit',`<p>放弃后将丢失${r.kit.name}、剩余 ${ammoCount(r.ammunition)} 发子弹、${r.player.meds} 个医疗包、已穿戴的防具和背包物资。安全箱内的 ${r.secure.length} 件物资会带回仓库。仓库物品、行动币和永久升级会保留。</p>`,
+  return panel('放弃本次行动？','exit',`<p>放弃后将丢失${r.guns.map(k=>k.name).join('、')}、剩余子弹、${r.player.meds} 个医疗包、已穿戴的防具和背包物资。安全箱内的 ${r.secure.length} 件物资会带回仓库。仓库物品、行动币和永久升级会保留。</p>`,
     btn('back','取消')+btn('abandon','确认放弃','danger-btn'),'slim')
 }
 export function tactical(r) {
@@ -331,8 +321,8 @@ export function resultPanel(r,entry,profile){
     </div>`:''}
     <h3>${win?'随身装备':'掉落装备'}</h3>
     <div class="carried">
-      <span>${icon('bolt')}${r.kit.name}</span>
-      <span>${icon('rounds')}子弹 ${ammoCount(r.ammunition)} 发</span>
+      ${r.guns.map(k=>`<span>${icon('bolt')}${k.name}</span>`).join('')}
+      <span>${icon('rounds')}主武器子弹 ${ammoCount(r.ammunition)} 发</span>
       <span>${icon('med')}医疗包 ${r.player.meds} 个</span>
       ${Object.entries(r.player.gear).filter(([,part])=>part.level).map(([slot,part])=>
         `<span>${icon(slot)}${part.level} 级${armor[slot].name}${win?part.hp?' · 耐久 '+part.hp:' · 已损坏':''}</span>`).join('')}
@@ -340,6 +330,6 @@ export function resultPanel(r,entry,profile){
     <h3>${win?'背包带出':'背包掉落'}　${r.bag.length} 件 ${cash(worth(r.bag))}</h3>
     ${r.bag.length?inventory(r.bag,0):'<p>行动背包为空。</p>'}
     <p>${win?'委托奖励　+'+cash(bonus)+'　可在仓库出售战利品。':'仓库物品、行动币和永久升级均已保留。'}</p>
-    ${!win&&canClaimPistol(profile)?`<p class="positive">可免费领取${pistol.name}，附送 ${pistol.charge} 发白弹。</p>`:''}
+    ${!win&&canClaimPistol(profile)?`<p class="positive">可免费领取${pistol.name}，每局自带 ${pistol.rounds} 发独立白弹。</p>`:''}
   `,btn('home','返回大厅')+btn('retry',startLabel(profile,'再次行动'),'gold-btn'),'wide result',false)
 }

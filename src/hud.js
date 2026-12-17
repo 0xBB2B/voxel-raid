@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { clamp, clockText, distance, fmt, wrapAngle } from './util.js'
 import { icon, coin } from './art.js'
 import { Radar } from './radar.js'
-import { blastRadius, cargoNames, emptyCache, extractTime } from './raid.js'
+import { blastRadius, cargoNames, emptyCache, extractTime, lowHealth } from './raid.js'
 import { armor, items, tiers, worth } from './progress.js'
 import { ammoGrades } from './ammo.js'
 import { visible } from './physics.js'
@@ -34,8 +34,11 @@ const markup=(r,touch)=>`
     <div class="stamina">${bar('run')}</div>
   </div>
   <div id="meds">${keycap('H')}${icon('med')}<b id="doses"></b></div>
-  <div class="weapon"><div>${icon('bolt')}${r.kit.name} <b>${r.kit.range} m</b></div>
-    <div class="ammo-readout"><small id="grade"></small><strong id="ammo"></strong><span id="reserve" title="全部备用弹"></span>${keycap('R')}</div>
+  <nav class="slots" aria-label="切换武器">${['主武器','手枪','短刀'].map((label,i)=>
+    `<button id="slot-${i+1}" data-control="slot${i+1}" ${!i&&!r.primary?'disabled':''}>${keycap(i+1)}${label}</button>`).join('')}</nav>
+  <div class="weapon"><div><span id="held-name"></span> <b id="held-range"></b></div>
+    <div class="ammo-readout" id="rounds"><small id="grade"></small><strong id="ammo"></strong><span id="reserve" title="备用弹"></span>${keycap('R')}</div>
+    <div id="melee" hidden>${icon('knife')}${touch?'点按挥刀':'左键挥刀'}</div>
     <div class="charge"><i id="power"></i></div>
   </div>
   <div class="tip" id="hint"></div>
@@ -222,10 +225,11 @@ function reticle(g,w,h,u,raid,hitMark,from) {
 }
 
 export class HUD {
-  constructor(el,raid,touch) {
+  constructor(el,raid,touch,reducedMotion) {
     this.el=el
     this.raid=raid
     this.touch=touch
+    this.reducedMotion=reducedMotion
     this.radar=new Radar(raid)
     el.innerHTML=markup(raid,touch)
     el.classList.toggle('mobile',touch)
@@ -247,7 +251,7 @@ export class HUD {
   }
   event(e) {
     const r=this.raid
-    if(e.type==='fire'&&e.hit) {
+    if((e.type==='fire'||e.type==='slash')&&e.hit) {
       this.hitMark={until:r.elapsed+.17,kill:e.kill}
       if(e.kill)this.message('击毁'+(e.hit.elite?'重装':'')+'哨兵  +24 经验')
     }
@@ -278,7 +282,17 @@ export class HUD {
       set('count-heal',p.meds)
       set('count-bag',r.used)
     }
-    const grade=ammoGrades[r.ammunition.grade],reserve=r.reserve
+    const blade=r.slot===3
+    if(this.slot!==r.slot){
+      this.slot=r.slot
+      for(let n=1;n<=3;n++)el['slot-'+n].classList.toggle('selected',n===r.slot)
+      set('held-name',r.kit.name)
+      set('held-range',r.kit.range+' m')
+      el.rounds.hidden=blade
+      el.melee.hidden=!blade
+      if(this.touch)for(const name of ['aim','reload'])this.el.querySelector('.'+name).hidden=blade
+    }
+    const grade=ammoGrades[r.grade],reserve=r.reserve
     set('ammo',String(p.ammo).padStart(2,'0'))
     set('reserve','/ '+reserve)
     set('grade',p.ammo||reserve?grade.name:'无弹')
@@ -297,11 +311,13 @@ export class HUD {
     el.collect.classList.toggle('done',r.searched>=3)
     el.destroy.classList.toggle('done',r.kills>=2)
     el.ammo.classList.toggle('urgent',p.ammo<=5)
-    el.hp.classList.toggle('red',p.health<=35)
+    el.hp.classList.toggle('red',p.health<=lowHealth)
     fill('hp',p.health/100)
     fill('run',p.stamina/100)
-    fill('power',p.ammo/r.kit.charge)
-    el.damage.style.opacity=Math.min(1,r.underFire*2+(p.health<27?.25:0))
+    fill('power',blade?1-p.cooldown/r.kit.cooldown:p.ammo/r.kit.charge)
+    const pulse=this.reducedMotion.matches?0:r.pulse
+    const glow=p.health<=lowHealth?.46+.27*pulse+.17*(1-p.health/lowHealth):0
+    el.damage.style.opacity=Math.min(1,r.underFire*2+glow)
     el.action.hidden=!r.action||r.action.type==='bolt'
     if(!el.action.hidden){
       el.action.firstChild.textContent=r.action.label
@@ -339,7 +355,7 @@ export class HUD {
     if(r.inspection)set('inspect-name',items[r.inspection.id].name)
     el.hint.hidden=!hints||r.elapsed>25&&!inside||!!r.action||!!r.nearby||!!r.extracting||p.aim>.5||!!r.inspection
     if(!el.hint.hidden) {
-      const basic='WASD 移动　 F 交互　 Q / E 探头　 右键开镜　 Esc 暂停'
+      const basic='WASD 移动　 F 交互　 1 / 2 / 3 切换武器　 Q / E 探头　 Esc 暂停'
       const text=this.touch?'点按开火，长按连射，滑动转向':basic
       const lever='前往'+r.map.stationName+'二层，'+(this.touch?'点按拉闸':'按 F 拉闸　 M 地图')
       const floorHint=!second?'从大厅两侧楼梯上二层，沿黄线找电闸':
