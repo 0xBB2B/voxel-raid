@@ -507,7 +507,7 @@ test('四种装备的弹匣容量、紫弹伤害、自动换弹和升级一致',
     assert.equal(r.kit.id,k.id)
     assert.equal(r.player.ammo,k.charge)
     assert.equal(r.damage,(k.power+3)*4/5)
-    for(let i=0;i<420&&!r.action;i++)r.step(1/60,{fire:true,aim:true})
+    for(let i=0;i<660&&r.action?.type!=='reload';i++)r.step(1/60,{fire:true,aim:true})
     assert.equal(r.player.ammo,0)
     assert.equal(r.action.type,'reload')
     tick(r,k.reload+.1)
@@ -527,7 +527,7 @@ test('高级装备成功带出后保留，失败只丢当前那件，仓库武�
   assert.equal(settle(p,a).bonus,1400)
   assert.deepEqual(p.owned,[true,false,true,false])
   assert.equal(p.money,1600)
-  assert.equal(sell(p,4),830)
+  assert.equal(sell(p,4),items[4].price)
   assert.ok(equip(p,1))
   assert.ok(equip(p,2))
   const b=new Raid(p,52)
@@ -538,10 +538,11 @@ test('高级装备成功带出后保留，失败只丢当前那件，仓库武�
   assert.deepEqual(p.owned,[true,true,false,false])
   assert.equal(p.stash[10],1)
   assert.equal(p.stash[7],0)
-  assert.equal(p.money,780)
+  const balance=1600+items[4].price-kits[1].price
+  assert.equal(p.money,balance)
   assert.deepEqual(readProfile(JSON.stringify(p)),p)
   assert.ok(equip(p,0))
-  assert.equal(p.money,780)
+  assert.equal(p.money,balance)
   assert.ok(buyAmmo(p,0,30))
   assert.equal(new Raid(p).kit.id,0)
   assert.deepEqual(readProfile(JSON.stringify(p)),p)
@@ -756,7 +757,7 @@ test('四种装备都能直接腰射，冲锋枪腰射最集中，每种开镜�
     r.step(1/60,{fire:true})
     assert.equal(r.player.ammo,charge-1)
     assert.equal(r.spread,hip)
-    tick(r,.3,{aim:true})
+    tick(r,kits[id].bolt?kits[id].cooldown+.3:.3,{aim:true})
     assert.ok(r.scoped)
     assert.ok(Math.abs(r.spread-spread)<1e-8&&r.spread<hip)
     tick(r,.65)
@@ -781,11 +782,52 @@ test('四种装备的命中判定分别受各自最大游戏距离限制',()=>{
     r.fire()
     assert.equal(e.hp,e.max)
     assert.equal(r.events.at(-1).point.z,p.z-range)
+    r.updateAction(r.kit.cooldown,{})
     p.cooldown=0
     e.z=p.z-range+1
     r.fire()
     assert.ok(e.hp<e.max)
   }
+})
+
+test('狙击枪满匣十发，长按开火每枪都要先拉栓，最后一枪拉完才换弹',()=>{
+  const r=new Raid({...newProfile(),equipped:2},18)
+  r.enemies=[]
+  assert.equal(r.player.ammo,10)
+  tick(r,.3,{aim:true})
+  r.changeZoom(1)
+  for(let i=0;i<10;i++){
+    assert.ok(r.scoped)
+    assert.equal(r.magnification,4)
+    r.fire()
+    assert.equal(r.action.type,'bolt')
+    tick(r,.4,{fire:true,aim:true})
+    assert.equal(r.player.ammo,9-i)
+    assert.ok(!r.scoped)
+    assert.equal(r.action.type,'bolt')
+    tick(r,.55,{aim:true})
+    assert.equal(r.action?.type,i===9?'reload':undefined)
+    assert.equal(r.reserve,80)
+  }
+  assert.equal(r.events.filter(e=>e.type==='fire').length,10)
+  assert.equal(r.events.filter(e=>e.type==='bolt'&&e.closing).length,10)
+  tick(r,r.kit.reload,{aim:true})
+  assert.ok(r.scoped)
+  assert.equal(r.player.ammo,10)
+  assert.equal(r.reserve,70)
+})
+
+test('拉栓期间按换弹会等到锁定，背包内仍推进动作，弹药数量守恒',()=>{
+  const r=new Raid({...newProfile(),equipped:2},18)
+  r.enemies=[]
+  r.fire()
+  r.step(1/60,{action:'reload'})
+  assert.equal(r.action.type,'bolt')
+  tick(r,.94,{browsing:true})
+  assert.equal(r.action.type,'reload')
+  tick(r,r.kit.reload,{browsing:true})
+  assert.equal(r.player.ammo,10)
+  assert.equal(r.reserve,79)
 })
 
 test('狙击镜仅在瞄准时变倍，视野按 2、4、8 倍缩放，滚轮在两端停住',()=>{

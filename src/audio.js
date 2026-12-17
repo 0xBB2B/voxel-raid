@@ -82,6 +82,10 @@ export class Sounds {
       case 'hurt':sound(180,32,.39,.52,'triangle');sound(2200,220,.28,.47,'noise');break
       case 'heal':sound(1600,3100,.59,.1,'noise');sound(378,694,.32,.17);break
       case 'healed':sound(440,660,.11,.15);sound(660,880,.23,.13,'sine',.1);break
+      case 'bolt':
+        sound(e.closing?2900:1100,e.closing?620:3400,.115,.32,'noise')
+        sound(e.closing?680:395,145,.067,.24,'triangle',.032)
+        break
       case 'reload':sound(3300,960,.2,.24,'noise');sound(91,376,.78,.12,'triangle',.25);break
       case 'charged':sound(894,956,.17,.14);sound(2100,350,.11,.21,'noise');break
       case 'loot':sound(589,611,.19,.16);sound(899,1106,.26,.15,'triangle',.095);break

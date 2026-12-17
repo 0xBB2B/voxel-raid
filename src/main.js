@@ -38,6 +38,7 @@ function save(){
 
 function game(){
   const touch=matchMedia('(pointer: coarse)').matches
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const sounds=new Sounds(profile)
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   renderer.shadowMap.type=T.PCFShadowMap
@@ -46,7 +47,7 @@ function game(){
   let raid=null,view=null,hud=null,report=null
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
   let quantity=30
-  let gallery
+  let gallery,caseButton,openingAt=null
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
   const running=()=>screen==='play'||browsing()
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
@@ -64,6 +65,9 @@ function game(){
   function showHome(){
     lobby.equip(profile.equipped,profile.gear)
     home.innerHTML=homeContent(profile,maps[profile.map])
+    caseButton=home.querySelector('.case-link')
+    lobby.placeCase(caseButton,0)
+    openingAt=null
     home.hidden=false
   }
   function renderPanel(){
@@ -112,6 +116,7 @@ function game(){
   }
   function setScreen(name){
     const wasRunning=running()
+    openingAt=null
     screen=name
     input.reset()
     if(name!=='play')input.release()
@@ -216,6 +221,14 @@ function game(){
     }
   }
   function action(name) {
+    if(name==='gallery'&&screen==='home'&&!reducedMotion.matches){
+      if(openingAt===null){
+        caseButton.classList.add('opening')
+        openingAt=performance.now()
+        sounds.play({type:'loot'})
+      }
+      return
+    }
     if(name==='zoom'||name==='zoomIn'||name==='zoomOut'){
       raid?.changeZoom(name==='zoom'?0:name==='zoomIn'?1:-1)
       return
@@ -387,9 +400,12 @@ function game(){
       if(browsing())updatePanelStatus()
       view.draw(renderer)
     } else {
+      const opening=openingAt===null?0:Math.max(0,(now-openingAt)/450)
       lobby.update(now/1000,elapsed)
+      lobby.placeCase(caseButton,opening)
       if(profile.quality==='low'||touch&&profile.quality!=='high')renderer.render(lobby.scene,lobby.camera)
       else light.draw(renderer,lobby)
+      if(opening>=1)open('gallery')
     }
   }
   resize()

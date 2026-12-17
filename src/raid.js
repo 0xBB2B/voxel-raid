@@ -124,7 +124,10 @@ export class Raid {
     p.stamina=clamp(p.stamina+(p.sprint?-15:12)*dt,0,100)
     if(p.stamina<=0)p.exhausted=true
     if(p.stamina>22)p.exhausted=false
-    p.aiming=!!input.aim&&!this.action
+    const a=this.action
+    const shouldering=this.kit.bolt&&a&&a.duration-a.t<=.17&&
+      (a.type==='reload'||a.type==='bolt'&&!a.reload&&p.ammo>0)
+    p.aiming=!!input.aim&&(!a||shouldering)
     p.aim=ease(p.aim,p.aiming?1:0,18,dt)
     p.lean=ease(p.lean,this.action?0:clamp(input.lean||0,-1,1),14,dt)
     const speed=p.crouch?2.15:p.sprint?7.55:p.aim>.5||input.lean?2.6:4.68
@@ -177,8 +180,14 @@ export class Raid {
     return best
   }
   startAction(type,grade) {
-    if(this.result||this.opened||this.action)return
+    if(this.result||this.opened)return
     const p=this.player
+    if(this.action){
+      if(type==='reload'&&grade==null&&this.action.type==='bolt'&&p.ammo<this.loadSize(this.ammunition.grade)){
+        this.action.reload=true
+      }
+      return
+    }
     if(type==='heal'){
       if(!p.meds) return this.say('没有医疗包，请在大厅补给商店购买')
       if(p.health>=100) return this.say('生命值已满')
@@ -288,11 +297,20 @@ export class Raid {
     if(a.type==='pull'&&!this.canPull()) {
       this.action=null;this.say('已离开电闸，拉闸中断');return
     }
-    if(input.fire&&a.type!=='reload') {
+    if(a.type==='bolt'){
+      for(const phase of [.32,.72]){
+        const time=a.duration*phase
+        if(a.t-dt<time&&a.t>=time)this.events.push({type:'bolt',closing:phase>.5})
+      }
+    }else if(input.fire&&a.type!=='reload') {
       this.action=null;return
     }
     if(a.t<a.duration)return
     this.action=null
+    if(a.type==='bolt'){
+      if(!this.player.ammo)this.reloadEmpty()
+      else if(a.reload)this.startAction('reload')
+    }
     if(a.type==='reload') {
       this.ammunition.grade=a.grade
       this.player.ammo=this.loadSize(a.grade)
@@ -344,7 +362,11 @@ export class Raid {
       }
     }
     this.events.push({type:'fire',kit:this.kit.id,point,hit,kill:hit?.hp===0})
-    if(!p.ammo&&!this.startAction('reload'))this.say('子弹已用完，回大厅可免费领取白弹')
+    if(this.kit.bolt)this.action={type:'bolt',label:'拉栓',duration:this.kit.cooldown,t:0}
+    else if(!p.ammo)this.reloadEmpty()
+  }
+  reloadEmpty(){
+    if(!this.startAction('reload'))this.say('子弹已用完，回大厅可免费领取白弹')
   }
   remember(e,target,seconds){
     if(e.alert<=0){

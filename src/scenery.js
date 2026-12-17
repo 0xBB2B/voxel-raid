@@ -134,10 +134,11 @@ export function tower(b,x,y,z,u,rotation=0,winter=false) {
   })
 }
 
-export function crate(b,x,y,z,u,yaw=0,rare=false,opened=false) {
+export function crate(b,x,y,z,u,yaw=0,rare=false,opened=false,lid=null) {
   const trim=0x252e32, color=rare?0xc56e17:0x555f41, line=rare?0xfdd572:0xffad19
   b.at(x,y,z,yaw,0,0,p=>{
-    p.box(0,.04*u,0,1.12*u,.54*u,.71*u,color,20)
+    const top=lid||p
+    p.box(0,.04*u,0,1.12*u,(lid?.46:.54)*u,.71*u,color,20)
     p.box(0,.48*u,0,1.18*u,.044*u,.75*u,trim)
     if(opened) {
       p.box(0,.58*u,0,1.11*u,.032*u,.7*u,0x171d21)
@@ -146,14 +147,18 @@ export function crate(b,x,y,z,u,yaw=0,rare=false,opened=false) {
         q.box(0,.072*u,.084*u,1.02*u,.53*u,.057*u,trim,17)
         for(const s of [-1,1])q.box(.34*s*u,.04*u,.13*u,.083*u,.57*u,.047*u,0x475047,16)
       })
-    }else p.box(0,.52*u,0,1.18*u,.16*u,.75*u,tint(color,1.25),21)
+    }else top.box(0,.52*u,0,1.18*u,.16*u,.75*u,tint(color,1.25),21)
     for(const s of [-1,1]){
-      p.box(.52*s*u,0,0,.15*u,.73*u,.8*u,trim,20)
-      p.box(.325*s*u,.02*u,0,.082*u,.69*u,.765*u,0x303734,15)
+      p.box(.52*s*u,0,0,.15*u,(lid?.52:.73)*u,.8*u,trim,20)
+      p.box(.325*s*u,.02*u,0,.082*u,(lid?.5:.69)*u,.765*u,0x303734,15)
+      if(lid){
+        top.box(.52*s*u,.52*u,0,.15*u,.21*u,.8*u,trim,20)
+        top.box(.325*s*u,.52*u,0,.082*u,.19*u,.765*u,0x303734,15)
+      }
       p.box(.325*s*u,.37*u,.39*u,.127*u,.187*u,.069*u,0x838272,21)
       p.box(.325*s*u,.427*u,.433*u,.084*u,.083*u,.025*u,trim)
-      p.box(.325*s*u,.574*u,.388*u,.091*u,.094*u,.054*u,line)
-      p.box(.525*s*u,.59*u,.403*u,.107*u,.089*u,.042*u,opened?0x736b49:line)
+      top.box(.325*s*u,.574*u,.388*u,.091*u,.094*u,.054*u,line)
+      top.box(.525*s*u,.59*u,.403*u,.107*u,.089*u,.042*u,opened?0x736b49:line)
       p.box(.59*s*u,.39*u,0,.066*u,.09*u,.41*u,trim)
     }
     p.box(0,.12*u,.369*u,.486*u,.289*u,.05*u,0x31382c)
@@ -161,7 +166,7 @@ export function crate(b,x,y,z,u,yaw=0,rare=false,opened=false) {
     p.box(0,.432*u,.435*u,.22*u,.047*u,.035*u,opened?0x777669:0x7affcc,opened?0:-1.24)
     for(const s of [-1,1]){
       p.box(.149*u*s,.201*u,.4*u,.126*u,.11*u,.018*u,line)
-      if(!opened)p.box(.13*u*s,.682*u,0,.07*u,.03*u,.42*u,line)
+      if(!opened)top.box(.13*u*s,.682*u,0,.07*u,.03*u,.42*u,line)
     }
     p.box(0,.16*u,.402*u,.065*u,.19*u,.02*u,line)
     p.box(0,.222*u,.402*u,.192*u,.065*u,.025*u,line)

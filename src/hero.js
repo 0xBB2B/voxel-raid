@@ -8,17 +8,21 @@ const coal=0x151d25, rubber=0x263039, iron=0x394551, edge=0x586470, olive=0x696f
 
 function camo(b,x,y,z,w,h,d,seed) {
   const rng = random(seed)
-  for(let k=0; k<w*h/3; k++) {
-    const i=Math.floor(rng()*w), j=Math.floor(rng()*h)
-    const l=Math.min(w-i,rng()>.6?2:1)
-    b.box(x-w/2+i+l/2,y+j,z+d/2+.008,l,1,.018,pick(rng,[moss,leaf,weave,olive]))
+  // 迷彩块会随机落在同一格，每格只生成一层。
+  function patches(width,threshold,draw){
+    const cells=new Map()
+    for(let k=0;k<width*h/3;k++){
+      const i=Math.floor(rng()*width),j=Math.floor(rng()*h)
+      const len=Math.min(width-i,rng()>threshold?2:1)
+      const c=pick(rng,[moss,leaf,weave,olive])
+      for(let n=0;n<len;n++)cells.set(j*width+i+n,c)
+    }
+    for(const [id,c] of cells)draw(id%width+.5,Math.floor(id/width),c)
   }
-  for(let k=0; k<d*h/3; k++) {
-    const i=Math.floor(rng()*d), j=Math.floor(rng()*h)
-    const l=Math.min(d-i,rng()>.7?2:1)
-    const c=pick(rng,[moss,leaf,weave,olive])
-    for(const s of [-1,1]) b.box(x+(w/2+.008)*s,y+j,z-d/2+i+l/2,.018,1,l,c)
-  }
+  patches(w,.6,(i,j,c)=>b.box(x-w/2+i,y+j,z+d/2+.008,1,1,.018,c))
+  patches(d,.7,(i,j,c)=>{
+    for(const s of [-1,1])b.box(x+(w/2+.008)*s,y+j,z-d/2+i,.018,1,1,c)
+  })
 }
 
 function boot(parent,side) {
@@ -32,12 +36,12 @@ function boot(parent,side) {
     b.box(0,.12,3.7-i*3,6.62,.65,1.55,0x20272a)
     b.box(0,2.4+i*.8,3.15,4,.38,.35,0x67583e)
   }
-  b.box(0,1.1,4.56,6.34,1.65,1.28,rubber)
+  b.box(0,1.1,4.6,6.34,1.65,1.28,rubber)
   b.box(0,4.6,0,6.6,1,6.6,shadow)
   b.box(0,5.4,0,5.94,9.96,6.1,moss)
-  camo(b,0,5.4,0,6,9,6,61+side)
+  camo(b,0,5.44,0,6,9,6,61+side)
   for(const y of [6,9,13.2]) b.box(0,y,0,6.24,.84,6.45,0x30382c)
-  b.box(0,6,3.21,4,4.6,1.2,coal)
+  b.box(0,6.04,3.21,4.08,4.56,1.2,coal)
   b.box(0,6.65,3.9,4.82,3.38,1,rubber)
   b.box(0,7.18,4.42,3.52,2.36,.32,0x454f50)
   b.box(0,8.72,4.6,3.55,.3,.11,edge)
@@ -71,14 +75,14 @@ function helmet(parent) {
   const glass=[0xffa715,0xff7006,0xff8708,0xffb416,0xffd138,0xffe364,0xffc126,0xee7e0c]
   for(let i=0;i<glass.length;i++) {
     const w = i===0 ? 12.3 : 13.82
-    b.box(0,4.72+i*.59,8.165,w,.6,.18,glass[i],-1.05)
-    for(const s of [-1,1]) b.box(7*s,4.72+i*.59,7.06,.5,.6,1.86,tint(glass[i],.65),-.94)
+    b.box(0,4.72+i*.59,8.165,w,.59,.18,glass[i],-1.05)
+    for(const s of [-1,1]) b.box(7*s,4.72+i*.59,7.06,.5,.59,1.86,tint(glass[i],.65),-.94)
   }
   b.box(0,4.49,8.36,3,.64,.32,coal)
   b.box(0,5.03,8.34,1.76,.42,.22,coal)
   for(const [x,y,w,h,c] of [[-4.56,7.3,3.86,.62,0xfff7bc],[-5.9,6.7,1.18,.7,0xfff7bc],
     [-1.49,7.3,1.3,.62,0xffffc4],[-2.3,6.7,1,.6,0xffdb52],[5.2,6.46,2.3,.64,0xffc627],
-    [4.27,5.84,1.06,.64,0xffb11a],[2.5,7.9,1.45,.6,0xffdd55]]) {
+    [4.27,5.84,1.06,.62,0xffb11a],[2.5,7.9,1.45,.6,0xffdd55]]) {
     b.box(x,y,8.28,w,h,.08,c,-1.08)
   }
   b.box(0,9.3,-.16,16.36,3.28,15.75,weave)
@@ -88,7 +92,7 @@ function helmet(parent) {
   b.box(0,15.58,-.39,10.47,.54,11.5,leaf)
   b.box(0,9.17,6.77,16.66,1.14,3.63,shadow)
   b.box(0,10.29,6.99,16.85,1.17,3.55,olive)
-  b.box(0,10.74,8.77,16.85,.22,.07,leaf)
+  b.box(0,10.74,8.77,16.91,.22,.07,leaf)
   b.box(0,10.77,8.22,4.34,2.65,1.54,coal)
   b.box(0,11.4,8.88,3.37,1.4,.65,iron)
   b.box(0,11.78,9.25,2.56,.66,.18,rubber)
@@ -106,7 +110,7 @@ function helmet(parent) {
     b.box(8.52*s,12.29,2.7,.21,.72,1.9,gold)
     b.box(8.55*s,12.29,1.01,.21,.72,.55,gold)
     b.box(7.13*s,7.9,5.23,1.12,1.42,2.13,iron)
-    b.box(7.31*s,8.26,6.28,.57,.66,.27,edge)
+    b.box(7.31*s,8.3,6.28,.57,.66,.27,edge)
   }
   b.box(8.69,3.36,-4.27,1.32,6,1.45,iron)
   b.box(8.69,9.3,-4.27,.72,5,.75,coal)
@@ -121,10 +125,11 @@ function helmet(parent) {
 }
 
 function satchel(b,x,y,z,w,h,c) {
-  b.box(x,y,z,w,h,2.5,c)
+  b.box(x,y,z,w,h*.66,2.5,c)
   b.box(x,y+h*.6,z+.13,w+.16,h*.4,2.8,tint(c,1.35))
-  b.box(x,y+.65,z+1.32,w*.32,h*.77,.42,shadow)
-  b.box(x,y+h*.4,z+1.59,w*.38,.92,.29,0x777255)
+  // 包盖、织带和搭扣的正面依次向前错开，避免转动时同一像素交替着色。
+  b.box(x,y+.65,z+1.4,w*.32,h*.77,.42,shadow)
+  b.box(x,y+h*.4,z+1.67,w*.38,.92,.29,0x777255)
 }
 
 function torso(parent) {
@@ -161,7 +166,7 @@ function torso(parent) {
   b.box(7.68,31.34,-7.44,.6,6,.75,rubber)
   b.box(7.68,36.42,-7.44,.79,1.28,.82,orange)
   b.box(0,25.56,.6,13.34,2.41,10.42,0xb74613)
-  b.box(-.61,26.77,1,13.42,1.71,11.1,orange)
+  b.box(-.61,26.77,1,13.42,1.75,11.1,orange)
   b.box(-1.84,25.58,6.05,6.66,1.58,1.42,0xe86316)
   b.box(-5.29,23.82,5.93,3.3,2.9,1.33,orange)
   b.box(-5.52,22.98,5.98,2.77,.91,1.46,0xef6415)
@@ -174,7 +179,7 @@ function arms(parent) {
     b.at(s*8.21,25.78,.02,s*.05,-.25,s*.17,p=>{
       p.box(0,-8,0,5.36,8.3,6.58,moss)
       p.box(0,-4.26,0,6.1,4.78,7.17,olive)
-      camo(p,0,-4.26,0,6,4,7,111+s)
+      camo(p,0,-4.22,0,6,4,7,111+s)
       p.box(0,-5.1,0,6.20,1,7.23,weave)
       p.box(0,-7.44,0,5.73,1.24,6.9,shadow)
       p.box(3.1*s,-3.94,0,.27,3.86,4.77,shadow)
@@ -187,8 +192,8 @@ function arms(parent) {
   }
   b.at(9.4,16.4,3.8,-.6,.13,.05,p=>{
     p.box(0,-1.34,0,5.43,4.38,6.22,moss)
-    p.box(0,-1.45,2.69,5.62,4.55,1.17,shadow)
-    p.box(0,-1.42,1.72,5.53,4.46,.64,olive)
+    p.box(0,-1.45,2.69,5.62,4.59,1.17,shadow)
+    p.box(0,-1.42,1.72,5.53,4.42,.64,olive)
     p.box(0,-1.03,4.49,4.65,4.35,3.76,coal)
     p.box(0,-.48,5.53,4.72,3.46,2.44,rubber)
     for(let i=0;i<3;i++)p.box(-1.22,.07+i*.97,6.93,2.55,.8,.98,0x3b423c)
@@ -239,7 +244,7 @@ export function pulseModel(parent,kit=0,held=false) {
   b.box(-1.28,-1.09,0,2.38,.67,4.2,0xf98818)
   b.box(6.73,-1,0,3.37,.84,4.12,rubber)
   b.box(-7.33,-1.42,0,6.33,3.41,3.8,0x36444b)
-  b.box(-7.33,-1.65,0,7.24,.91,3.88,coal)
+  b.box(-7.33,-1.65,0,7.24,.91,3.96,coal)
   b.box(-4.59,-1.31,0,.88,3.28,3.99,orange)
   b.box(-10.32,-1.52,0,.86,3.67,3.95,coal)
   for(let j=0;j<4;j++) b.box(-9.36+j*1.09,.03,0,.62,1.14,3.99,coal)

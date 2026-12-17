@@ -2,15 +2,15 @@ import { clamp, pick } from './util.js'
 import { ammoCount, buyAmmo, emptyAmmo, readAmmo } from './ammo.js'
 
 export const items = [
-  {name:'铜线圈', price:280, tier:0, art:'coil', w:1,h:1},
-  {name:'精钢板', price:360, tier:0, art:'steel', w:2,h:1},
-  {name:'机油罐', price:440, tier:0, art:'oil', w:1,h:2},
-  {name:'电池组', price:660, tier:1, art:'battery', w:2,h:1},
-  {name:'信号模块', price:830, tier:1, art:'radio', w:1,h:2},
-  {name:'加密硬盘', price:1280, tier:2, art:'drive', w:1,h:1},
-  {name:'光学镜片', price:1620, tier:2, art:'lens', w:1,h:1},
-  {name:'量子芯片', price:2680, tier:3, art:'chip', w:1,h:1},
-  {name:'紫晶样本', price:3490, tier:3, art:'crystal', w:1,h:2},
+  {name:'铜线圈', price:40, tier:0, art:'coil', w:1,h:1},
+  {name:'精钢板', price:60, tier:0, art:'steel', w:2,h:1},
+  {name:'机油罐', price:80, tier:0, art:'oil', w:1,h:2},
+  {name:'电池组', price:160, tier:1, art:'battery', w:2,h:1},
+  {name:'信号模块', price:220, tier:1, art:'radio', w:1,h:2},
+  {name:'加密硬盘', price:480, tier:2, art:'drive', w:1,h:1},
+  {name:'光学镜片', price:680, tier:2, art:'lens', w:1,h:1},
+  {name:'量子芯片', price:1450, tier:3, art:'chip', w:1,h:1},
+  {name:'紫晶样本', price:1950, tier:3, art:'crystal', w:1,h:2},
   {name:'应急金条', price:5880, tier:4, art:'bullion', w:2,h:1},
   {name:'日曜核心',price:0,tier:5,art:'core',w:2,h:2,category:'能源装置',accent:'#ffb544',story:'曾为矿场的地下升降机供电。外环已经停摆，中央的日轮仍在缓缓转动。'},
   {name:'深潮之泪',price:0,tier:5,art:'tide',w:1,h:1,category:'海蓝宝石',accent:'#53ddff',story:'从干涸的海沟里寻回的蓝晶。转动银色托架，晶面会映出一层层潮线。'},
@@ -28,7 +28,7 @@ export const pistol={id:3,name:'星火手枪',tag:'射速中下',price:0,power:2
 export const kits = [
   {id:0,name:'脉冲步枪',tag:'均衡',price:1000,power:27,charge:24,cooldown:.126,reload:1.34,fov:45,range:85,spread:.003,hip:.086,color:'#ffad27'},
   {id:1,name:'蜂鸣冲锋枪',tag:'腰射稳定',price:1650,power:19,charge:42,cooldown:.066,reload:1.58,fov:54,range:40,spread:.005,hip:.033,color:'#60e7db'},
-  {id:2,name:'棱镜狙击枪',tag:'变倍镜',price:2300,power:96,charge:9,cooldown:.46,reload:1.82,zoom:[2,4,8],range:165,spread:.00065,hip:.153,color:'#cea3ff'},
+  {id:2,name:'棱镜狙击枪',tag:'变倍镜',price:2300,power:96,charge:10,bolt:true,cooldown:.9,reload:1.82,zoom:[2,4,8],range:165,spread:.00065,hip:.153,color:'#cea3ff'},
   pistol
 ]
 export const minWeaponPrice=Math.min(...kits.filter(k=>k.price>0).map(k=>k.price))

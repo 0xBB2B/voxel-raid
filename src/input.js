@@ -2,6 +2,8 @@ import { clamp } from './util.js'
 
 const keys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyR','KeyH','KeyC','KeyB','KeyM','KeyP','KeyF',
   'Space','Tab','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyZ'])
+const tapSlop=9,holdToFire=.2
+const withinTap=(t,e)=>Math.hypot(e.clientX-t.x,e.clientY-t.y)<=tapSlop
 export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   const held=new Set(), touches=new Map()
   let dx=0,dz=0,click=false,press=null,left=false,right=false,jump=false
@@ -169,14 +171,13 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     else return
     if(['map','bag','pause','zoom'].includes(name)){action(name);return}
     if(name==='jump')jump=true
-    if(name==='fire')click=true
     if(['reload','heal','interact'].includes(name))press=name
     if(name==='aim'){
       aimButton=aimButton?null:el
       el.classList.toggle('active',!!aimButton)
     }
     if(name==='stick'&&[...touches.values()].some(a=>a.name==='stick'))return
-    const info={name,el,x:e.clientX,y:e.clientY}
+    const info={name,el,x:e.clientX,y:e.clientY,held:0}
     if(name==='stick'){
       const rect=el.getBoundingClientRect()
       info.x=rect.left+rect.width*.5
@@ -204,7 +205,11 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     const t=touches.get(e.pointerId)
     if(!t)return
     if(t.name==='stick')stick(t,e)
-    if(t.name==='turn'||t.name==='fire'||t.name==='aim'){
+    if(t.name==='turn'&&!t.dragging){
+      if(withinTap(t,e))return
+      t.dragging=true
+    }
+    if(t.name==='turn'||t.name==='aim'){
       motion(e.clientX-t.x,e.clientY-t.y,clamp(1410/innerWidth,1.24,2.75))
       t.x=e.clientX;t.y=e.clientY
     }
@@ -213,19 +218,26 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     if(dragging){dragging=false;lobby.stop()}
     const t=touches.get(e.pointerId)
     if(!t)return
+    if(t.name==='turn'&&e.type==='pointerup'&&!t.dragging&&!t.firing&&withinTap(t,e)&&play())click=true
     if(t.name==='stick'){dx=dz=0;t.el.firstChild.style.transform=''}
     if(t.name!=='aim')t.el?.classList.remove('active')
     touches.delete(e.pointerId)
   }
   document.addEventListener('pointerup',end)
   document.addEventListener('pointercancel',end)
+  document.addEventListener('lostpointercapture',end)
   function consume(dt){
     const down=key=>held.has(key)?1:0
     const sx=down('ArrowRight')-down('ArrowLeft'),sy=down('ArrowDown')-down('ArrowUp')
     if(sx||sy)turn(sx*dt*1.96,sy*dt*1.37)
     let fire=left||click,lean=down('KeyE')-down('KeyQ')
     touches.forEach(t=>{
-      if(t.name==='fire')fire=true
+      // 轻点抬手发射，先滑动只转向。停留后可边压枪边连射。
+      if(t.name==='turn'&&!t.dragging){
+        t.held+=dt
+        if(t.held>=holdToFire)t.firing=true
+      }
+      if(t.firing)fire=true
       if(t.name==='peekLeft')lean--
       if(t.name==='peekRight')lean++
     })

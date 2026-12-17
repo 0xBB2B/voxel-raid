@@ -73,10 +73,25 @@ button:not(:disabled):active{transform:translateY(2px);filter:brightness(.89)}
 .start svg{height:.85em;width:.99em;transform:skew(-8deg);fill:currentColor}
 .start:before,.start:after{content:"";position:absolute;top:0;bottom:0;width:2.9em;transform:skew(-30deg);background:repeating-linear-gradient(90deg,#d180041f 0 .42em,transparent .42em .73em)}
 .start:before{left:-.62em}.start:after{right:-.63em}
-.secondary{display:grid;grid-template-columns:repeat(4,1fr);gap:.42em;margin-top:.22em}
-.secondary button{display:flex;justify-content:center;align-items:center;gap:.32em;background:linear-gradient(175deg,#283841f5,#122029f5);height:3.7em;font-size:.81em;white-space:nowrap}
-.secondary .gallery-entry{color:#ffb7aa;border-color:#eb927677;background:linear-gradient(150deg,#533233,#271e27)}
+.secondary{display:grid;grid-template-columns:repeat(3,1fr);gap:.55em;margin-top:.22em}
+.secondary button{display:flex;justify-content:center;align-items:center;gap:.5em;background:linear-gradient(175deg,#283841f5,#122029f5);height:3.35em;font-size:.9em;white-space:nowrap}
 .secondary .icon{width:1.22em;height:1.22em}
+.case-link{position:absolute;min-height:40px;border-radius:.32em}
+.case-prompt{position:absolute;bottom:calc(100% + 1.33em);left:50%;translate:-50% 0;display:flex;align-items:center;gap:.7em;white-space:nowrap;padding:.52em .78em;background:linear-gradient(130deg,#342029f5,#0d1b24f5);border:1px solid #ffb69d99;border-radius:.28em;box-shadow:inset 0 1px #ffffff24,0 .21em #101519bc,0 .32em .9em #04180e55;transition:opacity .15s,transform .18s}
+.case-prompt strong,.case-prompt small{display:flex;align-items:center}
+.case-prompt strong{font-size:1em;gap:.36em}
+.case-prompt .icon{color:#ff9384;filter:drop-shadow(0 0 .38em #ff605877)}
+.case-prompt small{font-size:.76em;font-weight:650;padding-left:.88em;border-left:1px solid #fff4;color:#ffe0a0;letter-spacing:.04em}
+.case-prompt:after{content:"";position:absolute;top:100%;left:50%;width:100%;height:1.48em;translate:-50% 0}
+.case-prompt:before{content:"";position:absolute;top:calc(100% + .27em);left:50%;width:.59em;height:.59em;translate:-50% 0;rotate:45deg;border:solid #ffdc81;border-width:0 .2em .2em 0;filter:drop-shadow(.1em .1em .07em #1c120e);animation:point-to-case 1.6s ease-in-out infinite}
+@keyframes point-to-case{50%{transform:translate(.25em,.25em)}}
+.case-link:is(:hover,:focus-visible) .case-prompt{transform:translateY(-.2em);border-color:#ffe2a4;box-shadow:0 .2em #25181aaf,0 0 1.25em #ffc05280}
+.case-link.opening .case-prompt{opacity:0;transform:translateY(-.6em)}
+@media(prefers-reduced-motion:reduce){.case-prompt:before{animation:none}.case-prompt{transition:none}}
+@media(max-aspect-ratio:7/5),(max-width:830px){
+  .case-prompt{flex-direction:column;gap:.16em;padding:.4em .68em}
+  .case-prompt small{padding:0;border:0}
+}
 .rotate-hint{display:flex;gap:.56em;align-items:center;position:absolute;bottom:4.3vh;left:65%;transform:translateX(-50%);font-size:.745em;font-weight:550;letter-spacing:.04em;color:#ffffffd9;text-shadow:0 1px 3px #0c1218}
 .rotate-hint svg{width:1.54em;height:1.54em}
 @media (hover:hover){
@@ -161,8 +176,6 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 .control{width:4em;height:4em;gap:.28em}
 .control span{font-size:.81em;font-weight:650}
 .control .icon{width:1.49em;height:1.49em}
-.fire{right:6em;bottom:8.15em;width:5.4em;height:5.4em;background:#c78a23a8;border-color:#ffdf71}
-.fire .icon{width:2.1em;height:2.1em}
 .control.active{background:#ffbb329e}
 .jump{bottom:6em;right:1.1em}
 .aim{bottom:11em;right:1.1em}
@@ -439,6 +452,9 @@ body[data-screen="home"] #scene:active{cursor:grabbing}
 body[data-screen="play"] #scene{cursor:none}
 
 /* 触控与窄屏 */
+@media (min-aspect-ratio:49/50) and (max-aspect-ratio:5/4){
+  #lobby{font-size:min(1.58vw,2.24vh,35px)}
+}
 @media (min-aspect-ratio:49/50) and (max-height:500px) {
   #lobby{font-size:clamp(10px,min(1.53vw,3.03vh),15px)}
   .top{top:max(3vh,env(safe-area-inset-top));font-size:1.06em}
@@ -508,7 +524,6 @@ body[data-screen="play"] #scene{cursor:none}
   #hud.mobile .vitals{font-size:clamp(7px,2.1vw,12px);left:1em;width:15em}
   #hud.mobile .weapon{right:.74em}
   .mobile .pause{top:1.1em;right:1em}
-  .mobile .fire{bottom:8.7em}
   .mobile .jump{bottom:7.1em}
   .mobile .interact{bottom:15.8em;right:2.2em}
   .mobile .zoom{bottom:16em;right:1.1em}

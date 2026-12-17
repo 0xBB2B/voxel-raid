@@ -48,7 +48,7 @@ const markup=(r,touch)=>`
   <div id="blast-alert" hidden>${icon('target')}炮击预警　离开红圈</div>
   ${touch?`<div class="touch">
     <div id="stick" data-control="stick"><i></i></div>
-    ${ctrl('fire','target','开火')}${ctrl('aim','target','开镜')}${ctrl('jump','jump','跳跃')}
+    ${ctrl('aim','target','开镜')}${ctrl('jump','jump','跳跃')}
     ${ctrl('peekLeft','peekLeft','左探')}${ctrl('peekRight','peekRight','右探')}
     <button id="zoom-control" class="control zoom" data-control="zoom" hidden></button>
     ${ctrl('heal','med','治疗')}${ctrl('reload','reload','换弹')}${ctrl('pause','pause','暂停')}
@@ -148,20 +148,14 @@ function indicators(g,w,h,u,camera,raid,warning) {
     }
   }
   for(const e of raid.enemies){
-    if(!e.hp||e.alert<=0&&distance(e,p)>(raid.scoped?raid.kit.range:20))continue
+    if(!e.hp||(!e.elite&&e.wind<=.22)||e.alert<=0&&distance(e,p)>(raid.scoped?raid.kit.range:20))continue
     const pt=proj(camera,e.x,e.ground?e.base+(e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
     if(!pt||!visible(raid.world.walls,raid.eye,e))continue
     const [x,y]=pt
-    const width=(e.elite?99:60)*u
-    g.fillStyle='#1f1c1fda';g.fillRect(x-width/2-1,y-1,width+2,6*u+2)
-    g.fillStyle=e.wind>.25?'#ffa435':'#ff5045'
-    g.fillRect(x-width/2,y,width*e.hp/e.max,6*u)
-    if(e.elite||e.wind>.22){
-      g.font='800 '+14*u+'px sans-serif';g.shadowBlur=4
-      g.fillStyle=e.target?'#ffab69':'#ffd2b3'
-      g.fillText(e.target?'重装哨兵 · 蓄力':e.elite?'重装哨兵':'!',x,y-6*u)
-      g.shadowBlur=0
-    }
+    g.font='800 '+14*u+'px sans-serif';g.shadowBlur=4
+    g.fillStyle=e.target?'#ffab69':'#ffd2b3'
+    g.fillText(e.target?'重装哨兵 · 蓄力':e.elite?'重装哨兵':'!',x,y-6*u)
+    g.shadowBlur=0
   }
 }
 
@@ -308,8 +302,8 @@ export class HUD {
     fill('run',p.stamina/100)
     fill('power',p.ammo/r.kit.charge)
     el.damage.style.opacity=Math.min(1,r.underFire*2+(p.health<27?.25:0))
-    el.action.hidden=!r.action
-    if(r.action){
+    el.action.hidden=!r.action||r.action.type==='bolt'
+    if(!el.action.hidden){
       el.action.firstChild.textContent=r.action.label
       fill('progress',r.action.t/r.action.duration)
     }
@@ -346,7 +340,7 @@ export class HUD {
     el.hint.hidden=!hints||r.elapsed>25&&!inside||!!r.action||!!r.nearby||!!r.extracting||p.aim>.5||!!r.inspection
     if(!el.hint.hidden) {
       const basic='WASD 移动　 F 交互　 Q / E 探头　 右键开镜　 Esc 暂停'
-      const text=this.touch?'左侧移动，右侧转向，点按开镜':basic
+      const text=this.touch?'点按开火，长按连射，滑动转向':basic
       const lever='前往'+r.map.stationName+'二层，'+(this.touch?'点按拉闸':'按 F 拉闸　 M 地图')
       const floorHint=!second?'从大厅两侧楼梯上二层，沿黄线找电闸':
         distance(p,r.world.lever)<5.5?'靠近黄色电闸，'+(this.touch?'点按拉闸':'按 F 拉闸'):'穿过北廊，绕过机柜进入供电室'

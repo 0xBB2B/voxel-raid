@@ -53,10 +53,12 @@ export function homeContent(profile,map) {
         <div class="secondary">
           <button data-action="stash">${icon('box')}战备仓库</button>
           <button data-action="armory">${icon('vest')}补给商店</button>
-          <button data-action="gallery" class="gallery-entry">${icon('gem')}收藏室</button>
           <button data-action="help">${icon('book')}行动指南</button>
         </div>
       </div>
     </section>
+    <button data-action="gallery" class="case-link" aria-label="打开收藏室">
+      <span class="case-prompt"><strong>${icon('gem')}收藏室</strong><small>点击打开</small></span>
+    </button>
     <span class="rotate-hint">${icon('turn')} 拖动旋转角色</span>`
 }

@@ -13,6 +13,24 @@ function setup(list=[],p=newProfile()){
 const restore=p=>readProfile(JSON.stringify(p))
 const tick=(r,n,input={})=>{for(let i=0;i<n;i++)r.step(1/60,input)}
 
+test('金条保留原价，低一档物资的最高售价不超过高一档最低售价的一半',()=>{
+  const tiers=[0,1,2,3,4].map(t=>items.filter(i=>i.tier===t).map(i=>i.price))
+  assert.deepEqual(tiers[4],[5880])
+  for(let i=1;i<tiers.length;i++){
+    assert.ok(Math.min(...tiers[i-1])>0)
+    assert.ok(Math.max(...tiers[i-1])*2<=Math.min(...tiers[i]))
+  }
+  const bag=[0,1,2,3,4,5,6,7,8,9,10]
+  const r=setup(),p=newProfile(),money=p.money
+  r.capacity=24
+  r.bag=bag
+  r.finish('win')
+  assert.equal(settle(p,r).value,worth(bag))
+  assert.equal(sell(p,-1),worth(bag))
+  assert.equal(p.money,money+worth(bag))
+  assert.equal(p.stash[10],1)
+})
+
 test('安全箱是独立的两行两列，可放一个四格、两个两格或四个一格物品',()=>{
   assert.deepEqual([secureCapacity,secureColumns],[4,2])
   for(const list of [[10],[8,9],[1,0,6],[0,5,6,7]]){

@@ -96,6 +96,40 @@ function supply(scene,c) {
   }
 }
 
+function boltAction(model){
+  const handle=group(model,5.15,.98,-2.24)
+  const metal=new Blocks(2)
+  metal.box(0,-.55,-.22,2.12,1.1,.7,0x929fae)
+  metal.box(0,-.34,-1.27,.58,.68,1.85,0x555e6b)
+  metal.box(0,-.77,-2.47,1.29,1.54,1.19,0x242a38)
+  metal.box(0,-.48,-3.07,.79,.96,.17,0xe5c2ff,-1)
+  metal.mesh(handle,false,false)
+
+  const glove=new Blocks(2)
+  glove.box(0,-2.16,0,4.27,4.32,4.56,0x252f2b)
+  for(let j=0;j<4;j++)glove.box(-1.54+j,1.18,.73,.87,1.46,3.23,0x41473e)
+  glove.box(1.25,-.86,1.86,1.67,2.06,1.36,0x343e3a)
+  glove.box(2.28,-2.02,-.35,1.26,3.94,4.18,0x17232a)
+  glove.box(9.83,-2.03,-.4,14,3.83,4.05,0x555f3e)
+  glove.box(3.5,-2.06,-.4,.43,3.91,4.15,0xd6791d)
+  const hand=glove.mesh(model,false,false)
+  hand.scale.setScalar(.82)
+  return t=>{
+    const ramp=(from,to)=>T.MathUtils.smoothstep(t,from,to)
+    const grip=ramp(.04,.23)-ramp(.72,.9)
+    const lift=ramp(.18,.33)-ramp(.63,.76)
+    const slide=ramp(.31,.46)-ramp(.5,.66)
+    const angle=lift*.98
+    handle.rotation.x=angle
+    handle.position.x=5.15+slide*3.81
+    hand.position.set(mix(7.3,handle.position.x,grip),
+      mix(-2.52,.38+Math.sin(angle)*2.47,grip),
+      mix(-.82,-3.64-Math.cos(angle)*2.47,grip))
+    hand.rotation.set(angle*.25,.65*grip,-.79*grip,'YXZ')
+    return ramp(0,.22)-ramp(.73,.96)
+  }
+}
+
 function handsView(kit) {
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(59,1,.008,10)
@@ -109,6 +143,7 @@ function handsView(kit) {
   model.scale.setScalar(.037)
   const compact=kit===pistol
   pulseModel(model,kit.id,true)
+  const bolt=kit.bolt?boltAction(model):null
   const b=new Blocks(2)
   b.box(-7.73,-3.58,.44,4.37,3.66,4.85,0x2b3737)
   for(let i=0;i<4;i++)b.box(-9.2+i,-2.31,2.67,.87,3.05,1.23,0x363b36)
@@ -124,7 +159,7 @@ function handsView(kit) {
     glove.box(3.51,-6.38,-.82,4.27,4.32,4.56,0x252f2b)
     glove.mesh(model,false,false)
   }else{
-    b.box(7.3,-4.68,-.82,4.27,4.32,4.56,0x252f2b)
+    if(!bolt)b.box(7.3,-4.68,-.82,4.27,4.32,4.56,0x252f2b)
     b.mesh(model,false,false)
   }
   const flash=glow(model,compact?-10:-17,.33,0,compact?6.8:10.42,compact?0x74ebff:0xffb139,.92)
@@ -137,16 +172,19 @@ function handsView(kit) {
   return { scene,camera, fire(){recoil=[1,.78,1.61,.86][kit.id]}, update(p,action,dt,shake) {
     node.visible=kit.id!==2||p.aim<.86
     const sway=shake?Math.min(1,p.speed*.19)*(1-p.aim*.8):0
-    const f=action?Math.sin(action.t/action.duration*Math.PI):0
+    const cycling=action?.type==='bolt'
+    const tilt=bolt?bolt(cycling?action.t/action.duration:0):0
+    const f=action&&!cycling?Math.sin(action.t/action.duration*Math.PI):0
     const reload=action?.type==='reload'?f:0
     const other=action&&action.type!=='reload'?f:0
     const offset=clamp(.216*camera.aspect,.126,.286)
     const narrow=clamp((1.3-camera.aspect)*.86,0,.78)
-    node.position.set(mix(offset,0,p.aim)+Math.sin(p.walk)*sway*.018+reload*.096,
-      mix(-.265-.23*narrow,compact?-.14:-.1674,p.aim)+Math.cos(p.walk*2)*sway*.016-.17*f+.011*recoil,
-      mix(-.687-.225*narrow,-.683-.18*narrow,p.aim)+.056*recoil+.075*f)
+    node.position.set(mix(offset,0,p.aim)+Math.sin(p.walk)*sway*.018+reload*.096-tilt*(offset+.045),
+      mix(-.265-.23*narrow,compact?-.14:-.1674,p.aim)+Math.cos(p.walk*2)*sway*.016-.17*f+.011*recoil+tilt*(.025+.14*narrow),
+      mix(-.687-.225*narrow,-.683-.18*narrow,p.aim)+.056*recoil+.075*f-.16*tilt)
     node.rotation.set(recoil*.064-mix(.039+.08*narrow,0,p.aim)+.37*reload-.78*other,
-      (.18-.096*narrow)*(1-p.aim)+.017*sway*Math.sin(p.walk),-.04*(1-p.aim)+reload*.97-.23*other,'YXZ')
+      (.18-.096*narrow)*(1-p.aim)+.017*sway*Math.sin(p.walk)-.4*tilt,
+      -.04*(1-p.aim)+reload*.97-.23*other+.24*tilt,'YXZ')
     flare.visible=flash.visible=recoil>.48
     flash.material.opacity=recoil
     recoil=ease(recoil,0,15,dt)

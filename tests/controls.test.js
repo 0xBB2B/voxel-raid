@@ -3,14 +3,15 @@ import assert from 'node:assert/strict'
 import { controls } from '../src/input.js'
 
 // 模拟输入事件和异步鼠标锁定通知，不依赖浏览器或图形环境。
-function controlsTest(t,start='play'){
+function controlsTest(t,start='play',touch=false){
   const doc=globalThis.document=new EventTarget()
   globalThis.window=new EventTarget()
-  t.after(()=>{delete globalThis.document;delete globalThis.window})
+  globalThis.innerWidth=844
+  t.after(()=>{delete globalThis.document;delete globalThis.window;delete globalThis.innerWidth})
   let screen=start,look=0
   const stack=[]
   const events=[]
-  const canvas={requestPointerLock(){events.push('lock')}}
+  const canvas={closest:()=>null,requestPointerLock(){events.push('lock')}}
   doc.exitPointerLock=()=>events.push('release')
   function change(locked){
     doc.pointerLockElement=locked?canvas:null
@@ -25,15 +26,81 @@ function controlsTest(t,start='play'){
     if(screen==='play')input.lock()
     else input.release()
   }
-  const input=controls({canvas,profile:{sensitivity:50},touch:false,current:()=>screen,action,turn:x=>look+=x})
+  const input=controls({canvas,profile:{sensitivity:50},touch,current:()=>screen,action,turn:x=>look+=x})
+  function pointer(type,x=100,y=100,id=1,control){
+    const target=control?{
+      dataset:{control},closest(){return this},classList:{add(){},remove(){},toggle(){}},
+      firstChild:{style:{}},getBoundingClientRect:()=>({left:50,top:50,width:100,height:100})
+    }:canvas
+    const e=new Event(type,{cancelable:true})
+    Object.defineProperty(e,'target',{value:target})
+    doc.dispatchEvent(Object.assign(e,{clientX:x,clientY:y,pointerId:id}))
+  }
   function key(code,down=true,repeat=false){
     const e=Object.assign(new Event(down?'keydown':'keyup',{cancelable:true}),{code,repeat})
     doc.dispatchEvent(e)
     return e.defaultPrevented
   }
-  return {key,events,change,action,doc,read:()=>input.consume(1/60),look:()=>look,
+  return {key,pointer,events,change,action,doc,read:()=>input.consume(1/60),look:()=>look,
     screen:()=>screen}
 }
+
+test('触屏在画面轻点一次只开一枪，轻微手抖不移动准星，滑动来回只转向',t=>{
+  const {pointer,read,look}=controlsTest(t,'play',true)
+  pointer('pointerdown')
+  assert.ok(!read().fire)
+  pointer('pointermove',102,103)
+  pointer('pointerup',103,101)
+  assert.equal(look(),0)
+  assert.ok(read().fire)
+  assert.ok(!read().fire)
+  pointer('pointerdown')
+  pointer('pointermove',130)
+  assert.ok(look()>0)
+  for(let i=0;i<24;i++)assert.ok(!read().fire)
+  pointer('pointermove',100)
+  pointer('pointerup')
+  assert.ok(!read().fire)
+})
+
+test('触屏长按连射时可滑动跟枪，抬手立即停火且不会补射',t=>{
+  const {pointer,read,look}=controlsTest(t,'play',true)
+  pointer('pointerdown')
+  for(let i=0;i<9;i++)assert.ok(!read().fire)
+  for(let i=0;i<6;i++)read()
+  assert.ok(read().fire)
+  pointer('pointermove',155)
+  assert.ok(read().fire&&look()>0)
+  pointer('pointerup',155)
+  assert.ok(!read().fire)
+})
+
+test('摇杆和瞄准可配合另一根手指射击，取消触摸、切换面板或点功能键不开枪',t=>{
+  const {pointer,read,action}=controlsTest(t,'play',true)
+  pointer('pointerdown',100,60,1,'stick')
+  pointer('pointerdown',100,100,2,'aim')
+  pointer('pointerup',100,100,2)
+  const moving=read()
+  assert.ok(moving.forward>0&&moving.aim&&!moving.fire)
+  pointer('pointerdown',280,140,3)
+  pointer('pointerup',280,140,3)
+  const shot=read()
+  assert.ok(shot.forward>0&&shot.aim&&shot.fire)
+  pointer('pointerup')
+  for(const end of ['pointercancel','lostpointercapture']){
+    pointer('pointerdown')
+    pointer(end)
+    pointer('pointerup')
+    assert.ok(!read().fire)
+  }
+  pointer('pointerdown')
+  action('bag')
+  pointer('pointerup')
+  pointer('pointerdown')
+  pointer('pointerup')
+  action('back')
+  assert.ok(!read().fire)
+})
 
 test('F 按下只触发一次交互，长按不会开火，箱内仅收取已发现物资',t=>{
   const {key,read,events,action}=controlsTest(t)

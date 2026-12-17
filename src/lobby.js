@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { atmosphere, Blocks, clouds, group, shade, tint } from './blocks.js'
+import { atmosphere, Blocks, clouds, glow, group, shade, tint } from './blocks.js'
 import { operator } from './hero.js'
 import { pine, grass, daisies, crate, tower, relay, cable, ridges, rock, lawn } from './scenery.js'
 import { random, pick, ease, clamp, TAU } from './util.js'
@@ -106,9 +106,63 @@ function pollen(parent) {
   return b.mesh(parent,false,false)
 }
 
+function collectionCase(scene,camera){
+  const box=group(scene)
+  box.rotation.y=-.35
+  const base=new Blocks(),lid=new Blocks()
+  crate(base,0,0,0,1,0,false,false,lid)
+  base.box(0,.521,0,1.03,.006,.65,0x291324)
+  base.mesh(box)
+  const hinge=group(box,0,.52,-.375)
+  lid.mesh(hinge).position.set(0,-.52,.375)
+  const plinth=new Blocks(9)
+  plinth.box(0,-1.6,0,1.28,1.55,.82,0x5c654e)
+  plinth.box(0,-.13,0,1.38,.13,.93,0x89905f)
+  const stand=plinth.mesh(box)
+  shade(box,0,0,0,1.8,1.35,.76)
+  const gem=new Blocks()
+  for(let j=0;j<4;j++){
+    const w=.065+j*.064
+    gem.box(0,j*.052,0,w,.052,w,[0xe73c38,0xff584b,0xff7960,0xff967a][j],-1.2)
+  }
+  gem.box(0,.208,0,.18,.056,.18,0xffdfaa,-1.3)
+  const jewel=gem.mesh(box,false,false)
+  const shine=glow(box,0,.76,.18,1.5,0xff7050,0)
+
+  // 把闭合箱体的八个角投影到屏幕上。开盖时点击范围保持稳定。
+  const bounds=new T.Box3(new T.Vector3(-.62,0,-.4),new T.Vector3(.62,.73,.45))
+  const rect=new T.Box3(),matrix=new T.Matrix4()
+  return {
+    resize(portrait,heroX){
+      const z=portrait?.55:-.34
+      const half=(5.85-z)*Math.tan(camera.fov*Math.PI/360)*camera.aspect
+      box.scale.setScalar(Math.min(.96,half*(portrait?.41:.285)))
+      box.position.set(portrait?half*.64:Math.min(half*.73,heroX+1.75),portrait?.55:0,z)
+      stand.visible=portrait
+    },
+    update(button,progress){
+      hinge.rotation.x=-1.76*T.MathUtils.smoothstep(progress,0,.72)
+      const rise=T.MathUtils.smoothstep(progress,.26,.92)
+      jewel.visible=shine.visible=rise>0
+      jewel.position.set(0,.52+.31*rise,0)
+      jewel.scale.setScalar(rise)
+      jewel.rotation.y=rise*2.63
+      shine.material.opacity=rise*.89
+      camera.updateMatrixWorld()
+      box.updateMatrixWorld()
+      matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(box.matrixWorld)
+      const {min,max}=rect.copy(bounds).applyMatrix4(matrix)
+      button.style.left=Math.round((min.x+1)*innerWidth/2)+'px'
+      button.style.top=Math.round((1-max.y)*innerHeight/2)+'px'
+      button.style.width=Math.round((max.x-min.x)*innerWidth/2)+'px'
+      button.style.height=Math.round((max.y-min.y)*innerHeight/2)+'px'
+    }
+  }
+}
+
 export function createLobby() {
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(31,1,.05,225)
+  const camera = new T.PerspectiveCamera(31,1,.5,225)
   const {sun,rim}=atmosphere(scene,{lobby:true})
   sun.position.set(-6.8,6.1,2.2)
   sun.intensity=4.05
@@ -118,11 +172,7 @@ export function createLobby() {
   hills(scene)
   ledge(scene)
   const hero = operator(scene)
-  const supply=group(scene)
-  const caseB = new Blocks()
-  crate(caseB,0,0,0,.96,-.35)
-  caseB.mesh(supply)
-  shade(supply,0,0,0,1.82,1.37,.76)
+  const supply=collectionCase(scene,camera)
   const particles = pollen(scene)
   const focus = {x:0, y:0}
   const rest = -.74
@@ -139,17 +189,16 @@ export function createLobby() {
     m.position.set((i-3)*1.02+.32*Math.cos(i*2),Math.cos(i*2)*.62,Math.sin(i*8)*2.36)
   }
   return {
-    scene,camera,sun,equip:hero.equip,
+    scene,camera,sun,equip:hero.equip,placeCase:supply.update,
     resize(w,h) {
       aspect=w/h
       portrait=aspect<.98
       camera.aspect=aspect
       camera.fov=portrait ? 53 : 33+clamp(1.5-aspect,0,.5)*13
       camera.updateProjectionMatrix()
-      const off=clamp(.15*aspect*3.466,.79,1.44)
-      hero.obj.position.x=portrait ? 0 : off
-      supply.position.set((portrait ? 0 : off)+1.47,0,-.34)
-      supply.visible=aspect>1.32
+      const half=5.85*Math.tan(camera.fov*Math.PI/360)*aspect
+      hero.obj.position.x=portrait?-half*.17:Math.min(half*.275,1.44)
+      supply.resize(portrait,hero.obj.position.x)
     },
     drag(dx){dragging=true;goal+=dx*.014;reset=3.8},
     stop(){dragging=false},

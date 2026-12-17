@@ -82,6 +82,11 @@ test('四种装备的实际命中伤害都按升级后的基础值乘对应倍�
     assert.equal(r.damage,expected)
     assert.equal(e.hp,Math.round((200-expected)*10)/10)
     assert.equal(r.reserve+r.player.ammo,0)
+    if(k.bolt){
+      assert.equal(r.action.type,'bolt')
+      r.updateAction(k.cooldown,{})
+      assert.equal(r.player.ammo,0)
+    }
     assert.equal(r.action,null)
   }
 })
