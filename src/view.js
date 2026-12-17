@@ -155,10 +155,18 @@ function knifeView(scene,camera,node){
     b.box(-1.76,-5.15+i*1.07,1.18,.73,.6,1.62,0x596557)
   }
   b.box(.72,-2.52,1.86,2.76,1.35,.96,0x4a5757)
-  b.beam([1.2,-4.5,0],[7,-13,7.2],4.33,0x536040)
-  b.beam([1.54,-4.92,.54],[2.45,-6.35,1.7],4.56,0x223036)
   b.mesh(node,false,false)
   node.scale.setScalar(.031)
+  // 刀和手掌一起转动，袖口跟随掌根，前臂指向画面右下方的肘部。
+  const arm=group(scene)
+  const sleeve=new Blocks(1.8)
+  sleeve.box(0,0,0,3.04,2.68,3.04,0x212d30)
+  sleeve.box(0,1.78,0,4.18,2.02,4.18,0x202d32)
+  sleeve.box(0,3.8,0,4.04,24,4.04,0x536040)
+  sleeve.box(0,4.14,0,4.13,.33,4.13,0x343f33)
+  sleeve.mesh(arm,false,false)
+  arm.scale.copy(node.scale)
+  const up=new T.Vector3(0,1,0),direction=new T.Vector3()
   return {scene,camera,update(p,action,_dt,shake,swing){
     const t=swing?swing.t/swing.duration:0
     const ramp=(start,end)=>T.MathUtils.smoothstep(t,start,end)
@@ -166,9 +174,13 @@ function knifeView(scene,camera,node){
     const reach=Math.sin(t*Math.PI),narrow=clamp(1-camera.aspect,0,.65)
     const lower=action?Math.sin(action.t/action.duration*Math.PI):0
     const bob=shake?Math.sin(p.walk)*Math.min(1,p.speed*.2)*.012:0
-    node.position.set((.26-.25*narrow)*(1-1.82*cut)+.052*lift,
-      -.198-.17*narrow+.1*reach+.057*lift-.23*lower+bob,-.64-.26*narrow-.13*reach)
-    node.rotation.set(-.32-.91*reach,.17-.72*cut,.73-.69*lift+.84*cut-.45*lower,'YXZ')
+    node.position.set((.26-.25*narrow)*(1-1.58*cut)+.052*lift,
+      -.198-.17*narrow+.08*reach+.057*lift-.23*lower+bob,-.64-.26*narrow-.09*reach)
+    node.rotation.set(-.32-.38*reach,.17-.53*cut,.73-.69*lift+.79*cut-.45*lower,'YXZ')
+    node.updateMatrix()
+    arm.position.set(1.76,-4.32,.51).applyMatrix4(node.matrix)
+    direction.set(.5-.21*narrow,-.49-.13*narrow,-.24).sub(arm.position)
+    arm.quaternion.setFromUnitVectors(up,direction.normalize())
   }}
 }
 

@@ -4,7 +4,7 @@ import { ammoCount, ammoDamage, ammoGrades, availableGrade, readAmmo } from './a
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
-import { free, direction, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
+import { free, direction, enemyHit, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
 import { armor, byValue, generateLoot, isRelic, items, kits, knife, medkit, occupied, pistol, protection, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
@@ -361,7 +361,7 @@ export class Raid {
   switchWeapon(slot){
     if(this.result||this.opened||![1,2,3].includes(slot)||slot===this.slot)return false
     if(slot===1&&!this.primary){
-      this.say('主武器位为空，可在战备仓库装备')
+      this.say('主武器位为空，可在仓库装备')
       return false
     }
     const p=this.player
@@ -437,21 +437,22 @@ export class Raid {
   }
   target(v){
     const o=this.eye
-    let range=wallDistance(this.world.walls,o,v,this.kit.range),hit=null
+    let range=wallDistance(this.world.walls,o,v,this.kit.range),hit=null,headshot=false
     for(const e of this.enemies) {
       if(e.hp<=0)continue
-      const w=e.elite?1.78:1.48,h=e.elite?2.86:e.ground?2.23:1.25
-      const t=rayBox(o,v,{x:e.x,z:e.z,y:e.ground?e.base:e.y-h/2,w,d:w,h})
-      if(t>=range)continue
-      range=t
+      const impact=enemyHit(o,v,e,range)
+      if(!impact)continue
+      range=impact.t
+      headshot=impact.headshot
       hit=e
     }
     const point={x:o.x+v.x*range,y:o.y+v.y*range,z:o.z+v.z*range}
-    return {hit,point}
+    return {hit,point,headshot}
   }
-  damageEnemy({hit,point},type){
+  damageEnemy({hit,point,headshot},type){
     if(hit) {
-      hit.hp=Math.max(0,Math.round((hit.hp-this.damage)*10)/10)
+      const damage=headshot?this.damage*1.5:this.damage
+      hit.hp=Math.max(0,Math.round((hit.hp-damage)*10)/10)
       if(hit.hp===0){
         hit.target=null
         this.kills++
@@ -461,7 +462,7 @@ export class Raid {
         this.alert(hit)
       }
     }
-    this.events.push({type,kit:this.kit.id,point,hit,kill:hit?.hp===0})
+    this.events.push({type,kit:this.kit.id,point,hit,headshot,kill:hit?.hp===0})
   }
   reloadEmpty(){
     if(!this.startAction('reload'))this.say(this.kit===pistol?'手枪白弹已用完，可切换主武器或短刀':'主武器缺弹，可切换手枪或短刀')

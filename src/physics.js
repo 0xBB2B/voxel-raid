@@ -3,6 +3,7 @@ import { inside } from './maps.js'
 import { stairHeight } from './station.js'
 
 export const radius=.34
+export const wardenScale=elite=>elite?.092:.075
 
 export function direction(yaw, pitch) {
   const cp=Math.cos(pitch)
@@ -32,6 +33,31 @@ export function rayBox(o,v,s,pad=0) {
     near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b))
   }
   return near>far ? Infinity : near
+}
+
+// 步行哨兵的头部从下颌延伸到头盔顶，按模型尺寸和脚下楼层定位。
+export function enemyHit(o,v,e,limit){
+  if(e.ground){
+    const u=wardenScale(e.elite),neck=20.32*u
+    const w=e.elite?1.78:1.48
+    const body=rayBox(o,v,{x:e.x,z:e.z,y:e.base,w,d:w,h:neck})
+    const head=rayBox(o,v,{x:e.x,z:e.z,y:e.base+neck,w:11.48*u,d:11.48*u,h:9.08*u})
+    const t=Math.min(body,head)
+    if(t<limit)return {t,headshot:head<body}
+    return
+  }
+  const t=rayBox(o,v,{x:e.x,z:e.z,y:e.y-.625,w:1.48,d:1.48,h:1.25})
+  if(t>=limit)return
+  // 飞行哨兵正面发光的目镜随朝向和飞行高度移动。
+  const x=Math.sin(e.heading),z=-Math.cos(e.heading)
+  const facing=v.x*x+v.z*z
+  if(facing<0){
+    const d=(.55-(o.x-e.x)*x-(o.z-e.z)*z)/facing
+    const side=(o.x+v.x*d-e.x)*z-(o.z+v.z*d-e.z)*x
+    const y=o.y+v.y*d-e.y
+    if(d>=t&&d<limit&&Math.abs(side)<=.4&&y>=.065&&y<=.23)return {t:d,headshot:true}
+  }
+  return {t,headshot:false}
 }
 
 export function wallDistance(walls,o,v,limit,pad=0) {

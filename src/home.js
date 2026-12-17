@@ -1,18 +1,9 @@
 import { badge, icon, coin, landscape, logo } from './art.js'
 import { fmt, clockText } from './util.js'
-import { ammoCount, ammoGrades, ammoLimit } from './ammo.js'
+import { ammoCount } from './ammo.js'
 import { canClaimPistol } from './progress.js'
 
 export const toolButton = (id,symbol,label) => `<button class="tool" data-action="${id}" title="${label}" aria-label="${label}">${icon(symbol)}</button>`
-
-export function ammoEntry(ammo){
-  const total=ammoCount(ammo),grade=ammoGrades[ammo.grade]
-  return `<button class="ammo-entry" data-action="ammoShop" style="--tier:${total?grade.color:'var(--orange)'}">
-    ${icon('rounds')}弹药补给
-    <b>${total?'优先 · '+grade.name:'去补充'}</b>
-    <span>${total} / ${ammoLimit} 发</span>${icon('next','arrow')}
-  </button>`
-}
 
 export function startLabel(profile,ready){
   if(!profile.owned[profile.equipped]||!ammoCount(profile.ammunition))return canClaimPistol(profile)?'领手枪出战':'手枪出战'
@@ -28,8 +19,9 @@ export function homeContent(profile,map) {
         <div class="level"><i style="width:${profile.xp%500/5}%"></i></div></div>
       </button>
       <div class="utilities">
-        <button class="wallet med-wallet" data-action="armory" title="前往补给商店购买医疗包" aria-label="医疗包 ${profile.meds} 个，点击购买">${icon('med')}<strong>${profile.meds}</strong></button>
-        <button class="wallet" data-action="stash" title="行动币 · 前往仓库">${coin}<strong>${fmt(profile.money)}</strong></button>
+        <button class="wallet med-wallet" data-action="shop-armor" title="前往补给商店购买医疗包" aria-label="医疗包 ${profile.meds} 个，点击购买">${icon('med')}<strong>${profile.meds}</strong></button>
+        <div class="wallet" title="行动币">${coin}<strong>${fmt(profile.money)}</strong></div>
+        ${toolButton('help','book','行动指南')}
         ${toolButton('sound',profile.sound?'sound':'quiet',profile.sound?'关闭声音':'开启声音')}
         ${toolButton('settings','settings','游戏设置')}
         ${document.fullscreenEnabled?toolButton('full',document.fullscreenElement?'small':'full',document.fullscreenElement?'退出全屏':'全屏') : ''}
@@ -48,17 +40,13 @@ export function homeContent(profile,map) {
           </div>
           ${icon('next','arrow')}
         </button>
-        ${ammoEntry(profile.ammunition)}
         <button data-action="start" class="start"><span>${startLabel(profile,'开始行动')}</span><svg viewBox="0 0 36 30" aria-hidden="true"><path d="M0 0h10l11 15-11 15H0l11-15ZM15 0h10l11 15-11 15H15l11-15Z"/></svg></button>
-        <div class="secondary">
-          <button data-action="stash">${icon('box')}战备仓库</button>
-          <button data-action="armory">${icon('vest')}补给商店</button>
-          <button data-action="help">${icon('book')}行动指南</button>
-        </div>
+        <button class="shop-link" data-action="armory">${icon('vest')}补给商店${icon('next','arrow')}</button>
       </div>
     </section>
-    <button data-action="gallery" class="case-link" aria-label="打开收藏室">
-      <span class="case-prompt"><strong>${icon('gem')}收藏室</strong><small>点击打开</small></span>
+    <button data-action="stash" class="case-link" aria-label="打开仓库">
+      <span class="case-prompt"><strong>${icon('box')}仓库</strong><small>点击打开</small></span>
     </button>
-    <span class="rotate-hint">${icon('turn')} 拖动旋转角色</span>`
+    <button data-action="loadout" class="rotate-hint">${icon('turn')} <span>拖动旋转 · </span>查看装备</button>
+    <button data-action="gallery" class="room-link" aria-label="进入收藏室">${icon('next')}<span>收藏室</span></button>`
 }

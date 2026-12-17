@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { atmosphere, Blocks, clouds, glow, group, shade, tint } from './blocks.js'
 import { operator } from './hero.js'
+import { operatorRoom } from './rooms.js'
 import { pine, grass, daisies, crate, tower, relay, cable, ridges, rock, lawn } from './scenery.js'
 import { random, pick, ease, clamp, TAU } from './util.js'
 
@@ -106,7 +107,7 @@ function pollen(parent) {
   return b.mesh(parent,false,false)
 }
 
-function collectionCase(scene,camera){
+function warehouseCase(scene,camera){
   const box=group(scene)
   box.rotation.y=-.35
   const base=new Blocks(),lid=new Blocks()
@@ -120,14 +121,7 @@ function collectionCase(scene,camera){
   plinth.box(0,-.13,0,1.38,.13,.93,0x89905f)
   const stand=plinth.mesh(box)
   shade(box,0,0,0,1.8,1.35,.76)
-  const gem=new Blocks()
-  for(let j=0;j<4;j++){
-    const w=.065+j*.064
-    gem.box(0,j*.052,0,w,.052,w,[0xe73c38,0xff584b,0xff7960,0xff967a][j],-1.2)
-  }
-  gem.box(0,.208,0,.18,.056,.18,0xffdfaa,-1.3)
-  const jewel=gem.mesh(box,false,false)
-  const shine=glow(box,0,.76,.18,1.5,0xff7050,0)
+  const shine=glow(box,0,.76,.18,1.5,0xffc151,0)
 
   // 把闭合箱体的八个角投影到屏幕上。开盖时点击范围保持稳定。
   const bounds=new T.Box3(new T.Vector3(-.62,0,-.4),new T.Vector3(.62,.73,.45))
@@ -143,10 +137,7 @@ function collectionCase(scene,camera){
     update(button,progress){
       hinge.rotation.x=-1.76*T.MathUtils.smoothstep(progress,0,.72)
       const rise=T.MathUtils.smoothstep(progress,.26,.92)
-      jewel.visible=shine.visible=rise>0
-      jewel.position.set(0,.52+.31*rise,0)
-      jewel.scale.setScalar(rise)
-      jewel.rotation.y=rise*2.63
+      shine.visible=rise>0
       shine.material.opacity=rise*.89
       camera.updateMatrixWorld()
       box.updateMatrixWorld()
@@ -172,7 +163,8 @@ export function createLobby() {
   hills(scene)
   ledge(scene)
   const hero = operator(scene)
-  const supply=collectionCase(scene,camera)
+  const supply=warehouseCase(scene,camera)
+  let studio,inspecting=false,homeX=0
   const particles = pollen(scene)
   const focus = {x:0, y:0}
   const rest = -.74
@@ -190,6 +182,28 @@ export function createLobby() {
   }
   return {
     scene,camera,sun,equip:hero.equip,placeCase:supply.update,
+    get view(){return inspecting?studio:this},
+    hitHero(x,y){
+      const ray=new T.Raycaster()
+      camera.updateMatrixWorld()
+      hero.obj.updateWorldMatrix(true,true)
+      ray.setFromCamera({x:2*x/innerWidth-1,y:1-2*y/innerHeight},camera)
+      const hits=[]
+      hero.obj.traverseVisible(obj=>{
+        if(!hits.length&&obj.isMesh)ray.intersectObject(obj,false,hits)
+      })
+      return hits.length>0
+    },
+    inspect(rect){
+      if(rect){
+        studio??=operatorRoom()
+        studio.frame(rect)
+      }
+      if(inspecting===!!rect)return
+      inspecting=!!rect
+      this.view.scene.add(hero.obj)
+      hero.obj.position.set(inspecting?0:homeX,inspecting?.047:0,0)
+    },
     resize(w,h) {
       aspect=w/h
       portrait=aspect<.98
@@ -197,8 +211,9 @@ export function createLobby() {
       camera.fov=portrait ? 53 : 33+clamp(1.5-aspect,0,.5)*13
       camera.updateProjectionMatrix()
       const half=5.85*Math.tan(camera.fov*Math.PI/360)*aspect
-      hero.obj.position.x=portrait?-half*.17:Math.min(half*.275,1.44)
-      supply.resize(portrait,hero.obj.position.x)
+      homeX=portrait?-half*.17:Math.min(half*.275,1.44)
+      if(!inspecting)hero.obj.position.x=homeX
+      supply.resize(portrait,homeX)
     },
     drag(dx){dragging=true;goal+=dx*.014;reset=3.8},
     stop(){dragging=false},

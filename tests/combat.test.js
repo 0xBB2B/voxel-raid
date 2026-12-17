@@ -190,3 +190,98 @@ test('心跳合成两次错开的低音，静音时不创建声音',()=>{
   muted.ctx={createGain(){assert.fail('静音时不应生成声音')}}
   muted.play({type:'heartbeat'})
 })
+
+test('普通与重装哨兵按头部与身体分别判定，瞄准头盔造成一次 1.5 倍伤害',()=>{
+  for(const elite of [false,true]){
+    const profile=newProfile()
+    assert.ok(buyAmmo(profile,4,40))
+    const r=new Raid(profile,18),e=r.enemies.find(enemy=>enemy.ground)
+    r.world.walls=[]
+    r.enemies=[e]
+    r.spreadRand=()=>0
+    for(const base of [0,4.5]){
+      Object.assign(e,{x:r.player.x,z:r.player.z-6,base,elite})
+      r.player.y=base
+      for(const [height,factor] of [[1,1],[elite?2.27:1.83,1.5]]){
+        e.hp=300
+        r.player.pitch=Math.atan2(height-r.player.eye,6)
+        r.player.cooldown=0
+        r.fire()
+        assert.equal(e.hp,300-r.damage*factor)
+        assert.equal(r.events.at(-1).headshot,factor===1.5)
+      }
+    }
+  }
+})
+
+test('头部判定遵守射程和墙体遮挡，最近的命中决定是否爆头',()=>{
+  const r=new Raid(newProfile(),66)
+  const [a,b]=r.enemies.filter(e=>e.ground)
+  const p=r.player
+  r.world.walls=[]
+  r.enemies=[a,b]
+  Object.assign(a,{x:p.x,z:p.z-8,base:0,elite:false})
+  Object.assign(b,{x:p.x,z:p.z-4,base:0,elite:true})
+  const v={x:0,y:0,z:-1}
+  p.eye=1.77
+  assert.equal(r.target(v).hit,b)
+  assert.equal(r.target(v).headshot,false)
+  b.hp=0
+  assert.equal(r.target(v).headshot,true)
+  a.x=p.x+.61
+  assert.equal(r.target(v).hit,null)
+  a.x=p.x
+  r.world.walls=[{x:p.x,y:0,z:p.z-3,w:2,d:1,h:3}]
+  assert.equal(r.target(v).hit,null)
+  r.world.walls=[]
+  a.z=p.z-r.kit.range-1
+  assert.equal(r.target(v).hit,null)
+})
+
+test('飞行哨兵仅正面目镜可触发特殊伤害，背面、机身和侧翼命中为普通伤害',()=>{
+  const r=new Raid(newProfile(),25),e=r.enemies[0]
+  r.world.walls=[]
+  r.enemies=[e]
+  const p=r.player,v={x:0,y:0,z:-1}
+  Object.assign(e,{x:p.x,z:p.z-6,heading:Math.PI,y:r.eye.y-.14})
+  assert.equal(r.target(v).headshot,true)
+  e.heading=0
+  assert.equal(r.target(v).headshot,false)
+  e.heading=Math.PI
+  e.x+=.55
+  assert.equal(r.target(v).headshot,false)
+  e.x=p.x
+  e.y=r.eye.y
+  assert.equal(r.target(v).headshot,false)
+})
+
+test('短刀命中头部使用相同判定，专属命中声保留击毁提示并遵守静音设置',()=>{
+  const r=new Raid(newProfile(),67),e=r.enemies.find(enemy=>enemy.ground)
+  r.world.walls=[]
+  r.enemies=[e]
+  Object.assign(e,{x:r.player.x,z:r.player.z-2,base:0,hp:90,elite:false})
+  r.switchWeapon(3)
+  r.updateWeapon(.4,{})
+  r.player.pitch=.14
+  r.fire()
+  r.updateWeapon(.16,{})
+  assert.equal(e.hp,90-knife.power*1.5)
+  const slash=r.events.at(-1)
+  assert.equal(slash.type,'slash')
+  assert.ok(slash.headshot)
+  const audio=new Sounds({sound:true})
+  const tones=[]
+  audio.tone=(...a)=>tones.push(a)
+  audio.play(slash)
+  assert.ok(tones.some(([hz])=>hz===2630))
+  tones.length=0
+  audio.play({type:'fire',kit:1,hit:e,headshot:false})
+  assert.ok(!tones.some(([hz])=>hz===2630))
+  tones.length=0
+  audio.play({type:'fire',kit:1,hit:e,headshot:true,kill:true})
+  assert.ok(tones.some(([hz])=>hz===2630))
+  assert.ok(tones.some(([hz])=>hz===969))
+  const muted=new Sounds({sound:false})
+  muted.ctx={createGain(){assert.fail('静音时不播放爆头音效')}}
+  muted.play(slash)
+})

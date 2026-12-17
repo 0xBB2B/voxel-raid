@@ -48,3 +48,28 @@ export function gearArt(slot,level){
   const sides=level>=5?box(1,10,2,5,paint)+box(17,10,2,5,paint):''
   return `<svg class="gear-art" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">${slot==='helmet'?helmet:vest}${detail}${sides}</svg>`
 }
+
+// 装备页和仓库共用侧视图。
+export function weaponArt(k){
+  const edge='#9db4bc',frame='#273846',body='#4a606c',ink='#14212a',trim=k.color||'#87ffef'
+  const art=[
+    [[4,8,15,5,frame],[3,8,5,8,ink],[8,9,9,2,edge],[14,10,6,3,ink],[18,7,27,7,ink],
+      [18,7,24,4,body],[17,6,27,1,edge],[19,9,21,2,trim],[21,14,4,5,frame],[29,13,6,6,body],
+      [30,16,6,3,frame],[31,18,6,2,ink],[26,4,9,2,ink],[28,2,5,3,frame],[29,2,3,1,trim],
+      [41,7,10,5,frame],[43,8,7,1,edge],[44,10,2,2,trim],[47,10,2,2,trim],[51,8,8,2,body],[58,7,6,4,ink],[60,7,2,4,trim]],
+    [[8,9,15,2,body],[8,9,3,7,ink],[17,12,8,2,frame],[22,7,25,7,frame],[24,8,22,3,body],
+      [25,6,20,1,edge],[24,11,19,2,trim],[25,14,4,5,ink],[34,13,5,7,ink],[34,15,5,2,body],[39,4,4,2,ink],
+      [44,9,6,5,ink],[49,8,7,3,body],[55,7,4,5,ink],[50,8,2,3,trim],[24,4,4,2,frame]],
+    [[0,10,20,4,ink],[0,8,12,4,body],[0,10,3,7,frame],[4,9,8,1,trim],[13,8,6,3,edge],
+      [16,8,23,5,frame],[17,8,19,2,edge],[19,10,18,2,trim],[21,13,4,6,ink],[28,13,6,4,body],
+      [21,4,13,3,ink],[18,3,5,5,frame],[32,2,6,6,frame],[35,2,2,6,trim],[25,5,5,1,edge],
+      [37,9,23,2,body],[42,9,8,1,edge],[59,8,8,4,ink],[62,8,2,4,trim]],
+    [[21,6,24,6,ink],[23,5,21,5,body],[24,5,18,1,edge],[44,6,3,5,frame],[24,9,20,2,trim],
+      [23,11,7,8,frame],[22,16,7,4,frame],[24,13,4,4,ink],[30,14,6,1,body],[35,11,1,4,body],
+      [23,3,4,2,ink],[41,3,2,2,ink],[26,13,2,2,trim]],
+    [[10,9,20,5,ink],[9,9,4,5,gold],[14,10,13,3,body],[27,6,3,11,ink],[30,7,2,9,gold],
+      [32,8,21,6,edge],[51,8,5,5,edge],[55,8,4,3,edge],[58,8,3,1,edge],[32,8,20,5,frame],
+      [33,10,18,1,trim],[33,13,18,1,gleam],[51,12,4,1,gleam]]
+  ]
+  return `<svg class="weapon-art" viewBox="0 0 68 22" shape-rendering="crispEdges" aria-hidden="true">${sprite(art[k.id])}</svg>`
+}

@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { Blocks, group, glow, shade } from './blocks.js'
+import { wardenScale } from './physics.js'
 
 // 步行哨兵的髋部、膝关节和脚底随实际行进距离移动。
 export function warden(parent,elite) {
   const root=group(parent), chest=group(root)
   const paint=elite?0xe78015:0xb1322a
   const dark=0x212a35, black=0x111921, steel=0x4a5963, light=0xc8c5b8
-  const u=elite?.092:.075
+  const u=wardenScale(elite)
   root.scale.setScalar(u)
   const b=new Blocks(1.26)
   b.box(0,8.7,0,10,3.3,6.5,black)

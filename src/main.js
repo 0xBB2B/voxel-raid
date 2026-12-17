@@ -3,12 +3,14 @@ import { lobbyLight } from './lighting.js'
 import { createLobby } from './lobby.js'
 import { createView } from './view.js'
 import { homeContent } from './home.js'
-import { createGallery } from './gallery.js'
+import { createGallery, roomContent } from './gallery.js'
+import { collectionRoom } from './rooms.js'
+import { needsSpace } from './warehouse.js'
 import { extractTime, Raid } from './raid.js'
 import { maps } from './maps.js'
 import { ammoCount, ammoGrades, buyAmmo, readAmmo, returnAmmo, selectAmmo } from './ammo.js'
 import { inStation, upper } from './station.js'
-import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items, secureCapacity } from './progress.js'
+import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
 import { cargoDrag } from './drag.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
@@ -49,6 +51,7 @@ function game(){
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
   let quantity=30
   let gallery,caseButton,openingAt=null
+  let hall,turn,exhibit,selection,shopTab='weapon'
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
   const running=()=>screen==='play'||browsing()
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
@@ -60,6 +63,8 @@ function game(){
     renderer.setSize(innerWidth,innerHeight,false)
     renderer.shadowMap.enabled=profile.quality!=='low'
     lobby.resize(innerWidth,innerHeight)
+    if(screen==='loadout')lobby.inspect($('.operator-stage').getBoundingClientRect())
+    if(screen==='gallery')hall.resize()
     view?.resize(innerWidth,innerHeight)
     hud?.resize()
     dirty=true
@@ -70,27 +75,33 @@ function game(){
     caseButton=home.querySelector('.case-link')
     lobby.placeCase(caseButton,0)
     openingAt=null
-    home.hidden=false
+    home.hidden=screen==='loadout'||screen==='gallery'||stack.includes('loadout')||stack.includes('gallery')
   }
   function renderPanel(){
     const content={
       stats:()=>panels.records(profile), help:()=>panels.guide(touch),
       settings:()=>panels.settings(profile,touch), maps:()=>panels.selectMap(profile),
-      pause:()=>panels.pause(raid), stash:()=>panels.stash(profile),
-      armory:()=>panels.armory(profile),
-      gallery:()=>panels.gallery(profile),
-      ammoShop:()=>panels.ammoShop(profile,quantity),
+      pause:()=>panels.pause(raid), stash:()=>panels.stash(profile,selection),
+      armory:()=>panels.armory(profile,shopTab,quantity),
+      loadout:()=>panels.loadout(profile),gallery:()=>roomContent(profile),
+      catalog:()=>panels.catalog(profile),
       loot:()=>panels.inventoryPanel(raid,true), bag:()=>panels.inventoryPanel(raid,false),
       map:()=>panels.tactical(raid), quit:()=>panels.confirmQuit(raid),
       result:()=>panels.resultPanel(raid,report,profile)
     }
     const body=overlay.querySelector('.panel-body'),pos=body?.scrollTop
     const lootScroll=body?.querySelector('.cargo-loot .pack-grid')?.scrollTop
+    const stockScroll=body?.querySelector('.warehouse-main')?.scrollTop
     const focused=document.activeElement?.dataset.action
     overlay.innerHTML=content[screen]()
+    if(screen==='loadout')lobby.inspect($('.operator-stage').getBoundingClientRect())
     if(screen==='gallery'){
+      hall??=collectionRoom()
+      hall.show(overlay,profile)
+    }
+    if(screen==='catalog'){
       gallery??=createGallery()
-      gallery.show(overlay,profile)
+      gallery.show(overlay,profile,exhibit)
     }
     if(body){
       overlay.firstElementChild.style.animation='none'
@@ -98,6 +109,7 @@ function game(){
     }
     if(pos)overlay.querySelector('.panel-body').scrollTop=pos
     if(lootScroll)overlay.querySelector('.cargo-loot .pack-grid').scrollTop=lootScroll
+    if(stockScroll)overlay.querySelector('.warehouse-main').scrollTop=stockScroll
     drag.preview()
     if(screen==='map')hud.radar.draw($('#big-map'),true)
     if(browsing())updatePanelStatus()
@@ -131,6 +143,8 @@ function game(){
     hudEl.inert=dialog
     hudEl.hidden=!raid||name==='result'
     document.body.dataset.screen=screen
+    if(name==='home'||name==='play')lobby.inspect(null)
+    if(name==='loadout'||name==='gallery')home.hidden=true
     if(dialog){
       overlay.innerHTML=''
       renderPanel()
@@ -149,6 +163,7 @@ function game(){
     }
   }
   function open(name){
+    if(name==='stash')selection=null
     if(name==='map')raid.mapLayer=inStation(raid.player)?(upper(raid.player)?2:1):0
     stack.push(screen)
     setScreen(name)
@@ -236,13 +251,30 @@ function game(){
     renderPanel()
   }
   function action(name) {
-    if(name==='gallery'&&screen==='home'&&!reducedMotion.matches){
+    if(turn)return
+    if(name==='stash'&&screen==='home'&&!reducedMotion.matches){
       if(openingAt===null){
         caseButton.classList.add('opening')
         openingAt=performance.now()
         sounds.play({type:'loot'})
       }
       return
+    }
+    if((name==='gallery'&&screen==='home')||(name==='back'&&screen==='gallery')){
+      if(reducedMotion.matches)return screen==='home'?open('gallery'):back()
+      turn={start:performance.now(),enter:screen==='home',swapped:false}
+      document.body.classList.add('turning')
+      return
+    }
+    if(name==='catalog'||name.startsWith('catalog-')){
+      exhibit=name==='catalog'?undefined:Number(name.split('-')[1])
+      return open('catalog')
+    }
+    if(name==='armory'||name.startsWith('shop-')){
+      shopTab=name==='armory'?'weapon':name.split('-')[1]
+      if(screen!=='armory')return open('armory')
+      overlay.querySelector('.panel-body').scrollTop=0
+      return renderPanel()
     }
     if(name==='zoom'||name==='zoomIn'||name==='zoomOut'){
       raid?.changeZoom(name==='zoom'?0:name==='zoomIn'?1:-1)
@@ -255,7 +287,7 @@ function game(){
       setScreen('home')
       return
     }
-    if(['settings','help','stash','armory','ammoShop','maps','stats','map','bag','pause','quit','gallery'].includes(name))return open(name)
+    if(['settings','help','stash','loadout','maps','stats','map','bag','pause','quit'].includes(name))return open(name)
     if(name==='abandon'){
       raid.finish('abandon')
       raid.events.splice(0).forEach(handle)
@@ -288,6 +320,12 @@ function game(){
     }
     const [verb,key,level]=name.split('-')
     const i=Number(key)
+    if(verb==='stock')selection={index:i,key:level}
+    if(verb==='expand'){
+      if(!expandWarehouse(profile))return notify('行动币不足，无法扩容')
+      notify('仓库已扩容至 '+warehouseCapacity(profile)+' 格')
+    }
+    if(needsSpace(profile,verb,verb==='armor'?key:i))return notify('仓库已满，请先出售物资或扩容')
     if(verb==='amount')quantity=i
     if(verb==='rounds'){
       const amount=Number(level)
@@ -325,8 +363,8 @@ function game(){
       notify((repair?'已修复':'已穿戴')+level+' 级'+armor[key].name)
     }
     if(verb==='buy'&&buy(profile,i))notify(upgrades[i].name+'已升至 Lv.'+(profile.levels[i]+1))
-    if(verb==='sell'){
-      const earned=sell(profile,key==='all'?-1:i)
+    if(verb==='sell'||verb==='one'){
+      const earned=sell(profile,key==='all'?-1:i,verb==='one'?1:Infinity)
       if(earned)notify('已出售物资，获得 '+fmt(earned)+' 行动币')
     }
     if(verb==='take')return moveItem('loot',i,'bag')
@@ -340,7 +378,7 @@ function game(){
     }
     if(verb==='layer')raid.mapLayer=i
     if(name==='unpin')raid.waypoint=null
-    if(['quality','toggle','buy','sell','armor','medkit','rounds','refund','prefer'].includes(verb)){
+    if(['quality','toggle','buy','sell','one','expand','armor','medkit','rounds','refund','prefer'].includes(verb)){
       save()
       if(!raid)showHome()
     }
@@ -379,8 +417,29 @@ function game(){
     requestAnimationFrame(frame)
     const elapsed=then?Math.min(.14,(now-then)/1000):0
     then=now
-    if(screen==='gallery')return gallery.draw(elapsed)
-    if(!dirty&&!running()&&screen!=='home')return
+    if(screen==='catalog')return gallery.draw(elapsed)
+    let yaw=0
+    if(turn){
+      const elapsedTurn=Math.min(1,(now-turn.start)/880)
+      const f=T.MathUtils.smoothstep(elapsedTurn,0,1)
+      if(f>=.5&&!turn.swapped){
+        turn.swapped=true
+        if(turn.enter)open('gallery')
+        else back()
+      }
+      yaw=(turn.enter?1:-1)*(turn.swapped?1-f:-f)*1.64
+      document.body.style.setProperty('--shade',String(T.MathUtils.smoothstep(Math.abs(yaw),0,.63)))
+      if(f===1){
+        turn=null
+        document.body.classList.remove('turning')
+        document.body.style.removeProperty('--shade')
+      }
+    }
+    if(screen==='gallery'){
+      hall.update(now/1000,yaw)
+      return renderer.render(hall.scene,hall.camera)
+    }
+    if(!dirty&&!running()&&screen!=='home'&&screen!=='loadout')return
     dirty=false
     if(view){
       if(running()){
@@ -404,10 +463,12 @@ function game(){
     } else {
       const opening=openingAt===null?0:Math.max(0,(now-openingAt)/450)
       lobby.update(now/1000,elapsed)
-      lobby.placeCase(caseButton,opening)
-      if(profile.quality==='low'||touch&&profile.quality!=='high')renderer.render(lobby.scene,lobby.camera)
-      else light.draw(renderer,lobby)
-      if(opening>=1)open('gallery')
+      if(yaw)lobby.camera.rotateY(yaw)
+      if(screen==='home')lobby.placeCase(caseButton,opening)
+      const active=lobby.view
+      if(profile.quality==='low'||touch&&profile.quality!=='high')renderer.render(active.scene,active.camera)
+      else light.draw(renderer,active)
+      if(opening>=1)open('stash')
     }
   }
   resize()

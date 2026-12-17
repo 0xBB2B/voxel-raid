@@ -114,6 +114,15 @@ export function buyArmor(p,slot,level){
 }
 
 export const profileKey='voxel-raid:profile:1'
+export const warehousePrices=[2000,6000,12000,24000]
+export const warehouseCapacity=p=>96+24*p.warehouseLevel
+export function expandWarehouse(p){
+  const price=warehousePrices[p.warehouseLevel]
+  if(!price||p.money<price)return false
+  p.money-=price
+  p.warehouseLevel++
+  return true
+}
 export const medkit={price:200,limit:6,heal:55}
 export function buyMedkit(p){
   if(p.money<medkit.price||p.meds>=medkit.limit)return false
@@ -122,7 +131,7 @@ export function buyMedkit(p){
   return true
 }
 export function newProfile() {
-  return {money:2500, xp:0, meds:0, equipped:0, owned:kits.map(k=>k.id===0), levels:[0,0], stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
+  return {money:2500, xp:0, meds:0, equipped:0, owned:kits.map(k=>k.id===0), levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
     ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', hints:true, smoothMouse:true, steadyCamera:true}
 }
 export function readProfile(data,onRefund){
@@ -140,6 +149,7 @@ export function readProfile(data,onRefund){
   else if(raw.equipped===-1||!fresh.owned[0])fresh.equipped=-1
   if(['auto','high','low'].includes(raw.quality))fresh.quality=raw.quality
   if(Number.isInteger(raw.meds))fresh.meds=clamp(raw.meds,0,medkit.limit)
+  if(Number.isInteger(raw.warehouseLevel))fresh.warehouseLevel=clamp(raw.warehouseLevel,0,warehousePrices.length)
   fresh.ammunition=readAmmo(raw.ammunition)
   if(Array.isArray(raw.inspected))fresh.inspected=relicIds.filter(id=>raw.inspected.includes(id))
   // 三项升级存档的第二项为护盾，迁移成两项时退还其累计花费。
@@ -189,12 +199,14 @@ export function buy(profile,id){
   profile.levels[id]++
   return true
 }
-export function sell(profile,index){
+export function sell(profile,index,amount=Infinity){
+  if(amount!==Infinity&&(!Number.isSafeInteger(amount)||amount<1))return 0
   let earned=0
   profile.stash.forEach((count,i)=>{
     if(!isRelic(i)&&(i===index || index===-1)) {
-      earned+=items[i].price*count
-      profile.stash[i]=0
+      const n=Math.min(count,amount)
+      earned+=items[i].price*n
+      profile.stash[i]-=n
     }
   })
   profile.money+=earned

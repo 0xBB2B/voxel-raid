@@ -6,6 +6,26 @@ import { items, relicIds } from './progress.js'
 import { exhibitLights, relicModel } from './relics.js'
 import { clamp } from './util.js'
 
+export function roomContent(p){
+  const count=relicIds.filter(id=>p.stash[id]).length
+  return `<section class="collection-room" aria-label="收藏室">
+    <header class="scene-heading">
+      <button class="btn leave-room" data-action="back">${icon('next')}返回大厅</button>
+      <h2>收藏室</h2>
+      <span>${icon('gem')} 已收藏 <b>${count} / ${relicIds.length}</b></span>
+    </header>
+    ${relicIds.map((id,i)=>{
+      const item=items[id],owned=p.stash[id]
+      return `<button data-action="catalog-${id}" class="table-link ${owned?'owned':''}" style="--accent:${item.accent}">
+        <span><small>${String(i+1).padStart(2,'0')}</small> ${item.name}</span>
+        <em>${owned?'已收藏 × '+owned:icon('lock')+' 未收藏'}</em>
+      </button>`
+    }).join('')}
+    <footer><p>将红色物资带出战局，点展桌查看详情</p>
+      <button class="btn" data-action="catalog">${icon('search')}藏品图鉴</button></footer>
+  </section>`
+}
+
 export function galleryContent(p){
   const count=relicIds.filter(i=>p.stash[i]).length
   return `<div class="gallery-layout">
@@ -57,7 +77,7 @@ export function createGallery(){
     pitch=clamp(drag.pitch+(e.clientY-drag.y)*.012,-1.45,1.45)
   })
   canvas.addEventListener('lostpointercapture',()=>drag=null)
-  function show(panel,p){
+  function show(panel,p,initial){
     const find=s=>panel.querySelector(s)
     const buttons=[...panel.querySelectorAll('[data-relic]')]
     const box=find('.display-case'),stage=find('.exhibit')
@@ -95,7 +115,7 @@ export function createGallery(){
       stage.hidden=!first
       if(first&&!buttons.some(btn=>!btn.hidden&&+btn.dataset.relic===selected))select(+first.dataset.relic)
     })
-    select(relicIds.find(id=>p.stash[id])??relicIds[0])
+    select(initial??relicIds.find(id=>p.stash[id])??relicIds[0])
   }
   function draw(dt){
     const w=canvas.clientWidth,h=canvas.clientHeight

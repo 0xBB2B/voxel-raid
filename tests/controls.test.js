@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { controls } from '../src/input.js'
 
 // 模拟输入事件和异步鼠标锁定通知，不依赖浏览器或图形环境。
-function controlsTest(t,start='play',touch=false){
+function controlsTest(t,start='play',touch=false,lobby){
   const doc=globalThis.document=new EventTarget()
   globalThis.window=new EventTarget()
   globalThis.innerWidth=844
-  t.after(()=>{delete globalThis.document;delete globalThis.window;delete globalThis.innerWidth})
+  globalThis.innerHeight=390
+  t.after(()=>{delete globalThis.document;delete globalThis.window;delete globalThis.innerWidth;delete globalThis.innerHeight})
   let screen=start,look=0,pitch=0
   const stack=[]
   const events=[]
@@ -27,7 +28,7 @@ function controlsTest(t,start='play',touch=false){
     else input.release()
   }
   const profile={sensitivity:50,smoothMouse:true}
-  const input=controls({canvas,profile,touch,current:()=>screen,action,turn:(x,y)=>{look+=x;pitch+=y}})
+  const input=controls({canvas,profile,touch,lobby,current:()=>screen,action,turn:(x,y)=>{look+=x;pitch+=y}})
   function mouse(x,y=0,type='mousemove'){
     const e=Object.assign(new Event(type,{cancelable:true}),{movementX:x,movementY:y,button:0})
     Object.defineProperty(e,'target',{value:canvas})
@@ -51,6 +52,25 @@ function controlsTest(t,start='play',touch=false){
     events,change,action,doc,read:()=>input.consume(1/60),look:()=>look,
     screen:()=>screen}
 }
+
+test('点击人物进入出战装备，点空白处、取消点击和来回拖动旋转均不会误开',t=>{
+  const moves=[]
+  const lobby={hitHero:x=>x>50,drag:dx=>moves.push(dx),hover(){},stop(){}}
+  const {pointer,screen}=controlsTest(t,'home',false,lobby)
+  pointer('pointerdown',10)
+  pointer('pointerup',10)
+  pointer('pointerdown',100)
+  pointer('pointercancel',100)
+  pointer('pointerdown',100)
+  pointer('pointermove',140)
+  pointer('pointermove',100)
+  pointer('pointerup',100)
+  assert.deepEqual(moves,[40,-40])
+  assert.equal(screen(),'home')
+  pointer('pointerdown',100)
+  pointer('pointerup',101)
+  assert.equal(screen(),'loadout')
+})
 
 test('数字键和小键盘切换武器一次，按住不连切，面板内按键无效',t=>{
   const {key,read,action}=controlsTest(t)

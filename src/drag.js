@@ -7,7 +7,6 @@ export function cargoDrag(overlay,current,transfer,quick){
     for(const el of overlay.querySelectorAll('.drag-source,.drop-ok,.drop-full,.landing')){
       el.classList.remove('drag-source','drop-ok','drop-full','landing')
     }
-    overlay.classList.remove('discarding')
   }
   function cancel(){
     if(!drag)return
@@ -42,7 +41,6 @@ export function cargoDrag(overlay,current,transfer,quick){
     if(!where)return
     const {to,zone,grid,target}=where
     const plan=planMove(current(),from,index,to,target)
-    overlay.classList.toggle('discarding',to==='ground')
     ghost.classList.toggle('discarding',to==='ground')
     zone?.classList.add(plan?'drop-ok':'drop-full')
     if(plan?.pos&&grid){

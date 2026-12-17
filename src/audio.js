@@ -47,6 +47,11 @@ export class Sounds {
   }
   play(e){
     const sound=(...a)=>this.tone(...a)
+    if(e.headshot){
+      sound(5600,900,.064,.19,'noise',.034)
+      sound(1710,1370,.14,.23,'triangle',.05)
+      sound(2630,2210,.21,.16,'sine',.113)
+    }
     switch(e.type){
       case 'heartbeat':
         sound(113,49,.21,.56)
@@ -68,7 +73,7 @@ export class Sounds {
           sound(510,77,.14,.16)
         }
         sound(4900,275,.14,.31,'noise')
-        if(e.hit)sound(1283,1195,.083,.18,'triangle',.062)
+        if(e.hit&&!e.headshot)sound(1283,1195,.083,.18,'triangle',.062)
         if(e.kill) {
           sound(1800,67,.53,.6,'noise',.05)
           sound(178,27,.48,.6,'triangle',.06)

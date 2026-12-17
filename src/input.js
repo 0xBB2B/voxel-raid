@@ -10,7 +10,7 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   let dx=0,dz=0,click=false,press=null,left=false,right=false,jump=false
   let slot=0
   let mouseX=0,mouseY=0,carryX=0,carryY=0
-  let dragging=false,lastX=0,wasLocked=false,releasing=false,locking=false,aimButton=null
+  let rotation=null,wasLocked=false,releasing=false,locking=false,aimButton=null
   let closingEscape=false,nativeFirst=false,lastEscape=-Infinity
   function reset() {
     held.clear()
@@ -26,8 +26,8 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
       if(t.name==='stick')t.el.firstChild.style.transform=''
     }
     touches.clear()
-    if(dragging)lobby.stop()
-    dragging=false
+    if(rotation)lobby.stop()
+    rotation=null
   }
   const play=()=>current()==='play'
   function lock() {
@@ -181,8 +181,9 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     mouseX=mouseY=0
   }
   document.addEventListener('pointerdown',e=>{
-    if(current()==='home'&&e.target===canvas) {
-      dragging=true;lastX=e.clientX
+    if((current()==='home'||current()==='loadout')&&e.target===canvas) {
+      if(rotation||e.button>0)return
+      rotation={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,moved:false}
       canvas.setPointerCapture?.(e.pointerId)
       return
     }
@@ -220,8 +221,12 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     t.el.firstChild.style.transform='translate('+dx*t.size+'px,'+-dz*t.size+'px)'
   }
   document.addEventListener('pointermove',e=>{
-    if(current()==='home') {
-      if(dragging){lobby.drag(e.clientX-lastX);lastX=e.clientX}
+    if(current()==='home'||current()==='loadout') {
+      if(rotation&&rotation.id===e.pointerId){
+        rotation.moved||=!withinTap(rotation,e)
+        if(rotation.moved)lobby.drag(e.clientX-rotation.lastX)
+        rotation.lastX=e.clientX
+      }
       lobby.hover(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5)
       return
     }
@@ -238,7 +243,13 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     }
   })
   function end(e){
-    if(dragging){dragging=false;lobby.stop()}
+    if(rotation&&rotation.id===e.pointerId){
+      const tap=e.type==='pointerup'&&!rotation.moved&&withinTap(rotation,e)
+      rotation=null
+      lobby.stop()
+      if(tap&&current()==='home'&&lobby.hitHero(e.clientX,e.clientY))action('loadout')
+      return
+    }
     const t=touches.get(e.pointerId)
     if(!t)return
     if(t.name==='turn'&&e.type==='pointerup'&&!t.dragging&&!t.firing&&withinTap(t,e)&&play())click=true
