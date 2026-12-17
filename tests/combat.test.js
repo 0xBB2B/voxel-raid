@@ -1,8 +1,9 @@
+import { buyAmmo, buyMedkit, equip, owned } from './prepare.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ammoCount, ammoDamage, buyAmmo, readAmmo } from '../src/ammo.js'
+import { ammoCount, ammoDamage, carriedAmmo, readAmmo } from '../src/ammo.js'
 import { Sounds } from '../src/audio.js'
-import { buyMedkit, equip, knife, newProfile, pistol, settle } from '../src/progress.js'
+import { knife, newProfile, pistol, settle } from '../src/progress.js'
 import { lowHealth, Raid, switchTime } from '../src/raid.js'
 
 function arena(profile=newProfile()){
@@ -96,10 +97,10 @@ test('持刀倒地会失去两把随身枪和主弹，保留仓库武器、安�
   r.bag=[1]
   r.hit(200,{x:0,z:1})
   assert.equal(settle(p,r).win,false)
-  assert.deepEqual(p.owned,[true,false,false,false])
+  assert.deepEqual(owned(p),[true,false,false,false])
   assert.equal(p.stash[7],1)
   assert.equal(p.stash[1],0)
-  assert.equal(ammoCount(p.ammunition),0)
+  assert.equal(ammoCount(carriedAmmo(p)),0)
   const next=arena(p)
   assert.equal(next.kit,knife)
   draw(next,2)

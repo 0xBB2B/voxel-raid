@@ -1,29 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ammoCount, ammoGrades, ammoLimit, buyAmmo, readAmmo, returnAmmo, selectAmmo } from '../src/ammo.js'
-import { buy, equip, kits, newProfile, readProfile, settle } from '../src/progress.js'
+import { ammoCount, ammoGrades, ammoLimit, carriedAmmo, carriedMeds, readAmmo } from '../src/ammo.js'
+import { buy, kits, newProfile, readProfile, settle } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
+import { purchase, sellStock } from '../src/warehouse.js'
+import { buyAmmo, equip } from './prepare.js'
 
 function emptyStock(){
   const p=newProfile()
-  assert.ok(returnAmmo(p,0))
+  assert.equal(sellStock(p,'p0'),0)
   return p
 }
 
-test('白弹免费，付费弹单价逐级翻倍，混带总数最多 300 发',()=>{
+test('白弹免费，付费弹单价逐级翻倍，五个等级各占一格，仓库可继续购买',()=>{
   const p=emptyStock()
   assert.deepEqual(ammoGrades.map(g=>g.name),['白弹','绿弹','蓝弹','紫弹','金弹'])
-  assert.equal(ammoLimit,300)
+  assert.equal(ammoLimit,600)
   for(const [i,price] of [0,1,2,4,8].entries()){
     const balance=p.money
     assert.ok(buyAmmo(p,i,60))
     assert.equal(p.money,balance-60*price)
-    assert.equal(p.ammunition.grade,i)
+    assert.equal(carriedAmmo(p).grade,i)
   }
-  assert.equal(ammoCount(p.ammunition),300)
-  const before=JSON.stringify(p)
-  for(let i=0;i<5;i++)assert.equal(buyAmmo(p,i,1),false)
-  assert.equal(JSON.stringify(p),before)
+  assert.equal(ammoCount(carriedAmmo(p)),300)
+  assert.ok(purchase(p,'ammo',0,1200))
+  assert.equal(p.reserve.length,10)
+  assert.equal(ammoCount(carriedAmmo(p)),300)
   const r=new Raid(p)
   assert.equal(r.player.ammo+r.reserve,300)
   assert.equal(r.player.ammo,kits[0].charge)
@@ -35,30 +37,28 @@ test('零余额可领白弹和换优先等级，越限、余额不足和异常�
   assert.ok(buyAmmo(p,4,1))
   assert.ok(buyAmmo(p,0,298))
   assert.equal(p.money,0)
-  assert.ok(selectAmmo(p.ammunition,4))
+  p.grade=4
   const before=JSON.stringify(p)
-  for(const [grade,n] of [[4,1],[0,2],[0,0],[0,-1],[0,NaN],[0,.5],[1,Infinity],[2,'1'],[5,1],[-1,1],[1.5,1]]){
-    assert.equal(buyAmmo(p,grade,n),false)
+  for(const [grade,n] of [[4,1],[0,99999999],[0,0],[0,-1],[0,NaN],[0,.5],[1,Infinity],[2,'1'],[5,1],[-1,1],[1.5,1]]){
+    assert.equal(purchase(p,'ammo',grade,n),false)
   }
-  assert.equal(selectAmmo(p.ammunition,2),false)
-  assert.equal(returnAmmo(p,1),false)
   assert.equal(JSON.stringify(p),before)
-  assert.ok(returnAmmo(p,4))
+  assert.equal(sellStock(p,'p0'),8)
   assert.equal(p.money,8)
-  assert.equal(p.ammunition.grade,0)
-  assert.equal(returnAmmo(p,4),false)
+  assert.equal(carriedAmmo(p).grade,0)
+  assert.equal(sellStock(p,'p0'),null)
   assert.ok(buyAmmo(p,0,2))
   assert.equal(p.money,8)
 })
 
 test('新档和旧档起始 90 发白弹，用尽重读仍为零，异常存档不能超限',()=>{
-  assert.deepEqual(newProfile().ammunition,{grade:0,counts:[90,0,0,0,0]})
+  assert.deepEqual(carriedAmmo(newProfile()),{grade:0,counts:[90,0,0,0,0]})
   const old=readProfile('{"money":37,"meds":2}')
   assert.equal(old.money,37)
-  assert.equal(old.meds,2)
-  assert.deepEqual(old.ammunition,newProfile().ammunition)
-  assert.equal(ammoCount(readProfile(JSON.stringify(emptyStock())).ammunition),0)
-  assert.deepEqual(readAmmo({counts:[300,32.5,-1,40,120,999],grade:7}),{counts:[140,0,0,40,120],grade:4})
+  assert.equal(carriedMeds(old),2)
+  assert.deepEqual(carriedAmmo(old),carriedAmmo(newProfile()))
+  assert.equal(ammoCount(carriedAmmo(readProfile(JSON.stringify(emptyStock())))),0)
+  assert.deepEqual(readAmmo({counts:[300,32.5,-1,40,120,999],grade:7}),{counts:[300,0,0,40,120],grade:4})
   assert.deepEqual(readAmmo({counts:['80',0,3,0,null],grade:3}),{counts:[0,0,3,0,0],grade:2})
 })
 
@@ -149,10 +149,10 @@ test('成功撤离保留余弹，失败时弹匣和备用弹全部掉落，读�
     assert.equal(settle(p,r),undefined)
     const restored=readProfile(JSON.stringify(p))
     if(result==='win'){
-      assert.deepEqual(restored.ammunition,{grade:4,counts:[0,0,0,0,29]})
-      assert.ok(returnAmmo(restored,4))
-    }else assert.equal(ammoCount(restored.ammunition),0)
-    assert.equal(returnAmmo(restored,4),false)
+      assert.deepEqual(carriedAmmo(restored),{grade:4,counts:[0,0,0,0,29]})
+      assert.equal(sellStock(restored,'p0'),29*8)
+    }else assert.equal(ammoCount(carriedAmmo(restored)),0)
+    assert.equal(sellStock(restored,'p0'),null)
     assert.equal(restored.money,result==='win'?2500-8:2500-30*8)
   }
 })

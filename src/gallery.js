@@ -2,12 +2,12 @@ import * as T from 'three'
 import { icon } from './art.js'
 import { disposeTree } from './blocks.js'
 import { itemArt } from './items.js'
-import { items, relicIds } from './progress.js'
+import { collected, items, relicIds } from './progress.js'
 import { exhibitLights, relicModel } from './relics.js'
 import { clamp } from './util.js'
 
 export function roomContent(p){
-  const count=relicIds.filter(id=>p.stash[id]).length
+  const count=relicIds.filter(id=>collected(p,id)).length
   return `<section class="collection-room" aria-label="收藏室">
     <header class="scene-heading">
       <button class="btn leave-room" data-action="back">${icon('next')}返回大厅</button>
@@ -15,10 +15,10 @@ export function roomContent(p){
       <span>${icon('gem')} 已收藏 <b>${count} / ${relicIds.length}</b></span>
     </header>
     ${relicIds.map((id,i)=>{
-      const item=items[id],owned=p.stash[id]
+      const item=items[id],owned=collected(p,id)
       return `<button data-action="catalog-${id}" class="table-link ${owned?'owned':''}" style="--accent:${item.accent}">
         <span><small>${String(i+1).padStart(2,'0')}</small> ${item.name}</span>
-        <em>${owned?'已收藏 × '+owned:icon('lock')+' 未收藏'}</em>
+        <em>${owned?'已收藏 · 库存 '+p.stash[id]:icon('lock')+' 未收藏'}</em>
       </button>`
     }).join('')}
     <footer><p>将红色物资带出战局，点展桌查看详情</p>
@@ -27,7 +27,7 @@ export function roomContent(p){
 }
 
 export function galleryContent(p){
-  const count=relicIds.filter(i=>p.stash[i]).length
+  const count=relicIds.filter(i=>collected(p,i)).length
   return `<div class="gallery-layout">
     <section class="catalog">
       <h3>红色藏品 <span>已收集 ${count} / ${relicIds.length}</span></h3>
@@ -35,7 +35,7 @@ export function galleryContent(p){
       <div class="catalog-list">
         ${relicIds.map(id=>`<button data-relic="${id}" style="--accent:${items[id].accent}">
           ${itemArt(items[id].art)}<span>${items[id].name}<small>${items[id].category}</small></span>
-          <em>${p.stash[id]?'× '+p.stash[id]:icon('lock')}</em>
+          <em>${collected(p,id)?'× '+p.stash[id]:icon('lock')}</em>
         </button>`).join('')}
       </div>
       <p class="nothing" hidden>没有匹配的藏品</p>
@@ -97,7 +97,7 @@ export function createGallery(){
       canvas.setAttribute('aria-label',item.name+'三维模型')
       for(const btn of buttons)btn.setAttribute('aria-pressed',String(+btn.dataset.relic===id))
       find('.serial').textContent='NO. '+String(relicIds.indexOf(id)+1).padStart(2,'0')
-      find('.ownership').textContent=p.stash[id]?'已收藏 × '+p.stash[id]:'未收藏 · 预览'
+      find('.ownership').textContent=collected(p,id)?'已收藏 · 库存 '+p.stash[id]:'未收藏 · 预览'
       find('.relic-name').textContent=item.name
       find('.relic-size').textContent=item.category+'　'+item.w+' × '+item.h+' 格'
       find('.story').textContent=item.story
@@ -115,7 +115,7 @@ export function createGallery(){
       stage.hidden=!first
       if(first&&!buttons.some(btn=>!btn.hidden&&+btn.dataset.relic===selected))select(+first.dataset.relic)
     })
-    select(initial??relicIds.find(id=>p.stash[id])??relicIds[0])
+    select(initial??relicIds.find(id=>collected(p,id))??relicIds[0])
   }
   function draw(dt){
     const w=canvas.clientWidth,h=canvas.clientHeight

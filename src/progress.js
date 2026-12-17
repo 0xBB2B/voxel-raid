@@ -1,5 +1,5 @@
 import { clamp, pick } from './util.js'
-import { emptyAmmo, readAmmo } from './ammo.js'
+import { ammoGrades, carriedAmmo, emptyPockets, fillStacks, readAmmo, remainingPockets, stackLimit } from './ammo.js'
 
 export const items = [
   {name:'铜线圈', price:40, tier:0, art:'coil', w:1,h:1},
@@ -12,11 +12,11 @@ export const items = [
   {name:'量子芯片', price:1450, tier:3, art:'chip', w:1,h:1},
   {name:'紫晶样本', price:1950, tier:3, art:'crystal', w:1,h:2},
   {name:'应急金条', price:5880, tier:4, art:'bullion', w:2,h:1},
-  {name:'日曜核心',price:0,tier:5,art:'core',w:2,h:2,category:'能源装置',accent:'#ffb544',story:'曾为矿场的地下升降机供电。外环已经停摆，中央的日轮仍在缓缓转动。'},
-  {name:'深潮之泪',price:0,tier:5,art:'tide',w:1,h:1,category:'海蓝宝石',accent:'#53ddff',story:'从干涸的海沟里寻回的蓝晶。转动银色托架，晶面会映出一层层潮线。'},
-  {name:'赤砂之心',price:0,tier:5,art:'heart',w:1,h:1,category:'心形珠宝',accent:'#ff6185',story:'红砂矿脉深处的双生结晶。两块晶体在高温下相融，留下了一道金色的缝。'},
-  {name:'曙光王冠',price:0,tier:5,art:'crown',w:2,h:1,category:'古代金器',accent:'#ffd569',story:'由八座金色尖塔围成的礼冠。每座塔都镶着一颗祖母绿，指向失落城邦的八座城门。'},
-  {name:'霜谷复苏仪',price:0,tier:5,art:'pulse',w:1,h:2,category:'救援仪器',accent:'#73efba',story:'霜谷救援队留在雪线上的设备。老式屏幕里，还能看见最后一次搜救留下的绿色波形。'}
+  {name:'日曜核心',price:32800,tier:5,art:'core',w:2,h:2,category:'能源装置',accent:'#ffb544',story:'曾为矿场的地下升降机供电。外环已经停摆，中央的日轮仍在缓缓转动。'},
+  {name:'深潮之泪',price:16800,tier:5,art:'tide',w:1,h:1,category:'海蓝宝石',accent:'#53ddff',story:'从干涸的海沟里寻回的蓝晶。转动银色托架，晶面会映出一层层潮线。'},
+  {name:'赤砂之心',price:21800,tier:5,art:'heart',w:1,h:1,category:'心形珠宝',accent:'#ff6185',story:'红砂矿脉深处的双生结晶。两块晶体在高温下相融，留下了一道金色的缝。'},
+  {name:'曙光王冠',price:28600,tier:5,art:'crown',w:2,h:1,category:'古代金器',accent:'#ffd569',story:'由八座金色尖塔围成的礼冠。每座塔都镶着一颗祖母绿，指向失落城邦的八座城门。'},
+  {name:'霜谷复苏仪',price:24800,tier:5,art:'pulse',w:1,h:2,category:'救援仪器',accent:'#73efba',story:'霜谷救援队留在雪线上的设备。老式屏幕里，还能看见最后一次搜救留下的绿色波形。'}
 ]
 export const isRelic=id=>items[id]?.tier===5
 export const relicIds=items.flatMap((_,id)=>isRelic(id)?[id]:[])
@@ -32,7 +32,7 @@ export const kits = [
   pistol
 ]
 export const knife={id:4,name:'破晓短刀',power:55,range:2.4,cooldown:.52}
-export const canClaimPistol=p=>!p.owned[pistol.id]
+export const canClaimPistol=p=>!p.sidearm
 export const upgrades = [
   {name:'扩容背包',icon:'pack',stat:'背包格数',showValues:true,values:[12,16,20,24],prices:[2500,6800,12600]},
   {name:'脉冲增幅',icon:'bolt',stat:'提升武器伤害',values:[0,3,7,11],prices:[4000,9600,16800]}
@@ -92,25 +92,22 @@ export function generateLoot(rng,kind,hard) {
   return list.sort(byValue)
 }
 
-export const protection=[0,18,25,33,42,52,64]
+export const armorLevels=[3,4,5]
+export const protection=[0,0,0,33,42,52]
 export const armor={
-  helmet:{name:'头盔',durability:[0,18,28,39,54,72,96],prices:[0,400,850,1700,3100,5500,8900]},
-  vest:{name:'护甲',durability:[0,32,48,68,94,126,164],prices:[0,650,1300,2500,4600,7800,12500]}
+  helmet:{name:'头盔',durability:[0,0,0,39,54,72],prices:[0,0,0,1700,3100,5500]},
+  vest:{name:'护甲',durability:[0,0,0,68,94,126],prices:[0,0,0,2500,4600,7800]}
 }
-const emptyGear=()=>({level:0,hp:0})
-export function armorPrice(p,slot,level){
-  if(!Object.hasOwn(armor,slot)||!Number.isInteger(level)||level<1||level>tiers.length)return 0
-  const {prices,durability}=armor[slot], gear=p.gear[slot]
-  if(gear.level>level)return 0
-  if(gear.level===level)return Math.ceil(prices[level]*(durability[level]-gear.hp)/durability[level])
-  return prices[level]
-}
-export function buyArmor(p,slot,level){
-  const price=armorPrice(p,slot,level)
-  if(!price||price>p.money)return false
-  p.money-=price
-  p.gear[slot]={level,hp:armor[slot].durability[level]}
-  return true
+export const emptyGear=()=>({level:0,hp:0})
+export const collected=(p,id)=>p.stash[id]>0||p.collection.includes(id)
+function loadPart(slot,raw,legacy){
+  if(!raw||!Number.isInteger(raw.hp)||raw.hp<=0||!Number.isInteger(raw.level))return emptyGear()
+  const {level,hp}=raw
+  if(armorLevels.includes(level))return {level,hp:Math.min(hp,armor[slot].durability[level])}
+  if(!legacy||![1,2,6].includes(level))return emptyGear()
+  const oldMax=slot==='helmet'?[0,18,28,0,0,0,96]:[0,32,48,0,0,0,164]
+  const next=level===6?5:3
+  return {level:next,hp:Math.ceil(Math.min(1,hp/oldMax[level])*armor[slot].durability[next])}
 }
 
 export const profileKey='voxel-raid:profile:1'
@@ -123,16 +120,57 @@ export function expandWarehouse(p){
   p.warehouseLevel++
   return true
 }
-export const medkit={price:200,limit:6,heal:55}
-export function buyMedkit(p){
-  if(p.money<medkit.price||p.meds>=medkit.limit)return false
-  p.money-=medkit.price
-  p.meds++
-  return true
+const weapons=[...kits,knife]
+function readStack(item){
+  if(!item||!Number.isSafeInteger(item.count)||item.count<=0)return null
+  const {type,id}=item
+  if(type==='ammo'&&Number.isInteger(id)&&ammoGrades[id]||type==='med'&&id===0){
+    return {type,id,count:Math.min(item.count,stackLimit(type))}
+  }
+  return null
 }
+function readStock(item){
+  if(item?.type==='gun'&&Number.isInteger(item.id)&&weapons[item.id])return {type:'gun',id:item.id}
+  if(item?.type==='gear'&&Object.hasOwn(armor,item.id)){
+    const part=loadPart(item.id,item,false)
+    if(part.level)return {type:'gear',id:item.id,...part}
+  }
+  return readStack(item)
+}
+function loadEquipment(p,raw){
+  const legacy=!Array.isArray(raw.pockets)
+  for(const slot of Object.keys(armor))p.gear[slot]=loadPart(slot,raw.gear?.[slot],legacy)
+  if(!legacy){
+    p.pockets=emptyPockets().map((_,i)=>readStack(raw.pockets[i]))
+    p.reserve=Array.isArray(raw.reserve)?raw.reserve.slice(0,192).map(readStock).filter(Boolean):[]
+    p.grade=raw.grade
+    p.equipped=[0,1,2].includes(raw.equipped)?raw.equipped:-1
+    p.sidearm=raw.sidearm===true
+    p.blade=raw.blade!==false
+  }else{
+    const owned=Array.isArray(raw.owned)?raw.owned:[true]
+    p.equipped=[0,1,2].includes(raw.equipped)&&owned[raw.equipped]===true?raw.equipped:
+      raw.equipped===undefined&&owned[0]===true?0:-1
+    p.sidearm=owned[pistol.id]===true
+    for(const id of [0,1,2])if(owned[id]===true&&id!==p.equipped)p.reserve.push({type:'gun',id})
+    const ammo=readAmmo(raw.ammunition)
+    p.grade=ammo.grade
+    p.pockets=emptyPockets()
+    const extra=emptyPockets()
+    const carry=item=>{
+      const left=fillStacks(p.pockets,item)
+      if(left)fillStacks(extra,{...item,count:left})
+    }
+    if(Number.isInteger(raw.meds)&&raw.meds>0)carry({type:'med',id:0,count:Math.min(6,raw.meds)})
+    for(const id of new Set([ammo.grade,4,3,2,1,0]))if(ammo.counts[id])carry({type:'ammo',id,count:ammo.counts[id]})
+    p.reserve.push(...extra.filter(Boolean))
+  }
+  p.grade=carriedAmmo(p).grade
+}
+
 export function newProfile() {
-  return {money:2500, xp:0, meds:0, equipped:0, owned:kits.map(k=>k.id===0), levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
-    ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', showFps:false, hints:true, smoothMouse:true, steadyCamera:true}
+  return {money:2500, xp:0, equipped:0,sidearm:false,blade:true,grade:0, levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
+    pockets:[{type:'ammo',id:0,count:90},null,null,null,null],reserve:[],collection:[],gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', showFps:false, hints:true, smoothMouse:true, steadyCamera:true}
 }
 export function readProfile(data,onRefund){
   const fresh=newProfile()
@@ -144,13 +182,9 @@ export function readProfile(data,onRefund){
   for(const key of ['volume','sensitivity','money','xp','map']){
     if(Number.isSafeInteger(raw[key]))fresh[key]=clamp(raw[key],0,key==='map'?1:key==='money'||key==='xp'?1e12:100)
   }
-  if(Array.isArray(raw.owned))fresh.owned=kits.map(k=>raw.owned[k.id]===true)
-  if(Number.isInteger(raw.equipped)&&fresh.owned[raw.equipped])fresh.equipped=raw.equipped
-  else if(raw.equipped===-1||!fresh.owned[0])fresh.equipped=-1
+  loadEquipment(fresh,raw)
   if(['auto','high','low'].includes(raw.quality))fresh.quality=raw.quality
-  if(Number.isInteger(raw.meds))fresh.meds=clamp(raw.meds,0,medkit.limit)
   if(Number.isInteger(raw.warehouseLevel))fresh.warehouseLevel=clamp(raw.warehouseLevel,0,warehousePrices.length)
-  fresh.ammunition=readAmmo(raw.ammunition)
   if(Array.isArray(raw.inspected))fresh.inspected=relicIds.filter(id=>raw.inspected.includes(id))
   // 三项升级存档的第二项为护盾，迁移成两项时退还其累计花费。
   if(Array.isArray(raw.levels)&&raw.levels.length===3){
@@ -162,16 +196,11 @@ export function readProfile(data,onRefund){
       onRefund?.(refund)
     }
   }
-  for(const slot of Object.keys(armor)){
-    const part=raw.gear?.[slot]
-    if(!Number.isInteger(part?.level)||!Number.isInteger(part.hp))continue
-    const max=armor[slot].durability[part.level]
-    if(max&&part.hp>0)fresh.gear[slot]={level:part.level,hp:Math.min(part.hp,max)}
-  }
   for(const key of ['levels','stash'])fresh[key]=fresh[key].map((_,i)=>{
     const value=raw[key]?.[i]
     return Number.isSafeInteger(value)?clamp(value,0,key==='levels'?3:1e9):0
   })
+  fresh.collection=relicIds.filter(id=>fresh.stash[id]||Array.isArray(raw.collection)&&raw.collection.includes(id))
   for(const key of Object.keys(fresh.stats)){
     const value=raw.stats?.[key]
     if(Number.isSafeInteger(value)&&value>=0)fresh.stats[key]=value
@@ -179,18 +208,6 @@ export function readProfile(data,onRefund){
   if(Array.isArray(raw.history)) fresh.history=raw.history.filter(e=>e && typeof e.win==='boolean' &&
     [0,1].includes(e.map) && [e.duration,e.kills,e.value].every(Number.isSafeInteger)).slice(0,6)
   return fresh
-}
-export function equip(profile,id){
-  const kit=kits[id]
-  if(!Number.isInteger(id)||!kit||profile.equipped===id)return false
-  if(kit===pistol&&profile.owned[id])return false
-  if(!profile.owned[id]){
-    if(profile.money<kit.price)return false
-    profile.money-=kit.price
-    profile.owned[id]=true
-  }
-  if(kit!==pistol||profile.equipped<0)profile.equipped=id
-  return true
 }
 export function buy(profile,id){
   const up=upgrades[id], level=profile.levels[id], price=up?.prices[level]
@@ -203,7 +220,8 @@ export function sell(profile,index,amount=Infinity){
   if(amount!==Infinity&&(!Number.isSafeInteger(amount)||amount<1))return 0
   let earned=0
   profile.stash.forEach((count,i)=>{
-    if(!isRelic(i)&&(i===index || index===-1)) {
+    if(i===index||index===-1&&!isRelic(i)) {
+      if(count&&isRelic(i)&&!profile.collection.includes(i))profile.collection.push(i)
       const n=Math.min(count,amount)
       earned+=items[i].price*n
       profile.stash[i]-=n
@@ -211,6 +229,12 @@ export function sell(profile,index,amount=Infinity){
   })
   profile.money+=earned
   return earned
+}
+
+export function syncSupplies(profile,raid){
+  profile.pockets=remainingPockets(raid.startPockets,raid.ammunition,raid.player.meds)
+  profile.grade=raid.ammunition.grade
+  profile.grade=carriedAmmo(profile).grade
 }
 
 // 结算结果只提交一次，避免连续点击产生重复入库。
@@ -223,8 +247,11 @@ export function settle(profile,raid) {
   const bonus=win?raid.bounty:0
   const xp=raid.kills*24+raid.searched*15+(win?150:0)
   profile.stats.raids++
-  profile.meds=win?raid.player.meds:0
-  profile.ammunition=win?readAmmo(raid.ammunition):emptyAmmo()
+  if(win)syncSupplies(profile,raid)
+  else{
+    profile.pockets=emptyPockets()
+    profile.grade=0
+  }
   profile.stats.kills+=raid.kills
   profile.xp+=xp
   if(win)profile.stats.wins++
@@ -232,15 +259,13 @@ export function settle(profile,raid) {
   profile.stats.total+=value
   profile.money+=bonus
   for(const id of recovered)profile.stash[id]++
+  profile.collection=relicIds.filter(id=>collected(profile,id))
   for(const slot of Object.keys(armor)){
     const part=raid.player.gear[slot]
     profile.gear[slot]=win&&part.hp?{...part}:emptyGear()
   }
-  if(win&&raid.sidearm)profile.owned[pistol.id]=true
-  if(!win) {
-    for(const gun of raid.guns)profile.owned[gun.id]=false
-    profile.equipped=-1
-  }
+  profile.sidearm=win&&raid.sidearm
+  if(!win)profile.equipped=-1
   const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value,secured:worth(raid.secure)}
   profile.history.unshift(summary)
   profile.history.length=Math.min(6,profile.history.length)

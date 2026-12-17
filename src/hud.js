@@ -35,7 +35,7 @@ const markup=(r,touch)=>`
   </div>
   <div id="meds">${keycap('H')}${icon('med')}<b id="doses"></b></div>
   <nav class="slots" aria-label="切换武器">${['主武器','手枪','短刀'].map((label,i)=>
-    `<button id="slot-${i+1}" data-control="slot${i+1}" ${!i&&!r.primary?'disabled':''}>${keycap(i+1)}${label}</button>`).join('')}</nav>
+    `<button id="slot-${i+1}" data-control="slot${i+1}" ${!i&&!r.primary||i===2&&!r.blade?'disabled':''}>${keycap(i+1)}${label}</button>`).join('')}</nav>
   <div class="weapon"><div><span id="held-name"></span> <b id="held-range"></b></div>
     <div class="ammo-readout" id="rounds"><small id="grade"></small><strong id="ammo"></strong><span id="reserve" title="备用弹"></span>${keycap('R')}</div>
     <div id="melee" hidden>${icon('knife')}${touch?'点按挥刀':'左键挥刀'}</div>
@@ -269,7 +269,10 @@ export class HUD {
     }
     const fill=(id,v)=>{el[id].style.width=(100*clamp(v,0,1)).toFixed(1)+'%'}
     set('slots',r.used+' / '+r.capacity)
-    for(const slot of Object.keys(armor))if(el[slot])set(slot,p.gear[slot].hp||'损坏')
+    for(const slot of Object.keys(armor))if(el[slot]){
+      if(!p.gear[slot].hp)el[slot].parentElement.hidden=true
+      else set(slot,p.gear[slot].hp)
+    }
     set('value',fmt(worth(r.bag)+worth(r.secure)))
     set('health-value',p.health)
     set('doses',p.meds)

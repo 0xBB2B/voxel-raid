@@ -1,4 +1,7 @@
-export const ammoLimit=300
+export const pocketCount=5
+export const ammoStack=120
+export const ammoLimit=pocketCount*ammoStack
+export const medkit={price:200,stack:6,heal:55}
 export const ammoGrades=[
   {name:'白弹',color:'#e0e9ef',price:0},
   {name:'绿弹',color:'#60e2a2',price:1},
@@ -30,27 +33,46 @@ export function readAmmo(data){
   return {counts,grade:Math.max(0,availableGrade({grade:data.grade,counts}))}
 }
 
-export function buyAmmo(profile,grade,amount){
-  if(!Number.isInteger(grade)||!ammoGrades[grade]||!Number.isInteger(amount)||amount<=0)return false
-  const ammo=profile.ammunition,cost=ammoGrades[grade].price*amount
-  if(amount+ammoCount(ammo)>ammoLimit||cost>profile.money)return false
-  profile.money-=cost
-  ammo.counts[grade]+=amount
-  ammo.grade=grade
-  return true
+export const stackLimit=type=>type==='ammo'?ammoStack:type==='med'?medkit.stack:1
+export const sameSupply=(a,b)=>a&&b&&a.type===b.type&&a.id===b.id&&stackLimit(a.type)>1
+
+// 同级弹药和医疗包分别叠放，未装下的部分由调用方处理。
+export function fillStacks(slots,item){
+  const limit=stackLimit(item.type)
+  let left=item.count
+  for(const slot of slots){
+    if(!sameSupply(slot,item))continue
+    const n=Math.min(left,limit-slot.count)
+    slot.count+=n
+    left-=n
+    if(!left)return 0
+  }
+  for(let i=0;left&&i<slots.length;i++){
+    if(slots[i])continue
+    const count=Math.min(left,limit)
+    slots[i]={...item,count}
+    left-=count
+  }
+  return left
 }
 
-export function returnAmmo(profile,grade){
-  const ammo=profile.ammunition
-  if(!Number.isInteger(grade)||!ammo.counts[grade])return false
-  profile.money+=ammo.counts[grade]*ammoGrades[grade].price
-  ammo.counts[grade]=0
-  ammo.grade=Math.max(0,availableGrade(ammo))
-  return true
+export const emptyPockets=()=>Array(pocketCount).fill(null)
+export const carriedMeds=p=>p.pockets.reduce((n,s)=>n+(s?.type==='med'?s.count:0),0)
+export function carriedAmmo(p){
+  const ammo=emptyAmmo()
+  for(const s of p.pockets)if(s?.type==='ammo')ammo.counts[s.id]+=s.count
+  ammo.grade=Math.max(0,availableGrade({...ammo,grade:p.grade}))
+  return ammo
 }
 
-export function selectAmmo(ammo,grade){
-  if(!Number.isInteger(grade)||!ammo.counts[grade]||grade===ammo.grade)return false
-  ammo.grade=grade
-  return true
+// 相同物资从最后一个口袋开始消耗，保留其它格的位置。
+export function remainingPockets(pockets,ammo,meds){
+  const counts=ammo.counts.slice()
+  return pockets.map(s=>{
+    if(!s)return null
+    const count=Math.min(s.count,s.type==='med'?meds:counts[s.id])
+    if(s.type==='med')meds-=count
+    else counts[s.id]-=count
+    return count?{...s,count}:null
+  })
 }

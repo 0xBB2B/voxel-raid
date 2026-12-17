@@ -1,3 +1,4 @@
+import { accepts, atSlot, inDepot } from './warehouse.js'
 import { cargoGrid, planMove } from './cargo.js'
 
 // 拖动由面板外层接收。搜索完成或受到攻击时，即使卡片刷新也能继续拖动。
@@ -125,4 +126,72 @@ export function cargoDrag(overlay,current,transfer,quick){
   window.addEventListener('blur',cancel)
   window.addEventListener('resize',cancel)
   return {cancel,preview,get active(){return !!drag}}
+}
+
+// 仓库中的拖动只在兼容的装备栏、口袋和仓库之间生效。拖到外面取消。
+export function outfitDrag(overlay,profile,transfer){
+  let drag,block
+  function cancel(){
+    if(!drag)return
+    drag.ghost?.remove()
+    drag.card.classList.remove('moving')
+    drag.target?.classList.remove('target-ok','target-bad')
+    for(const el of overlay.querySelectorAll('.compatible'))el.classList.remove('compatible')
+    if(drag.card.hasPointerCapture(drag.pointer))drag.card.releasePointerCapture(drag.pointer)
+    drag=null
+  }
+  overlay.addEventListener('pointerdown',e=>{
+    block=null
+    const card=e.target.closest('[data-from]')
+    if(!card||drag||e.button!==0)return
+    const from=card.dataset.from
+    drag={card,from,item:atSlot(profile,from),pointer:e.pointerId,x:e.clientX,y:e.clientY}
+    if(e.isTrusted)card.setPointerCapture(e.pointerId)
+  })
+  function move(e){
+    if(!drag||drag.pointer!==e.pointerId)return
+    const {card,item,from}=drag
+    if(!drag.ghost){
+      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return
+      const ghost=drag.ghost=document.createElement('div')
+      ghost.className='kit-ghost'
+      ghost.style.setProperty('--tier',card.style.getPropertyValue('--tier'))
+      ghost.append(card.querySelector('svg').cloneNode(true))
+      document.body.append(ghost)
+      card.classList.add('moving')
+      for(const el of overlay.querySelectorAll('[data-target]')){
+        const to=el.dataset.target
+        if(to!==from&&accepts(profile,item,to)&&!(inDepot(from)&&to==='depot'))el.classList.add('compatible')
+      }
+    }
+    drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-62%)'
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-target]')
+    if(target===drag.target)return
+    drag.target?.classList.remove('target-ok','target-bad')
+    drag.target=target
+    if(target&&target!==card)target.classList.add(target.classList.contains('compatible')?'target-ok':'target-bad')
+  }
+  document.addEventListener('pointermove',move)
+  document.addEventListener('pointerup',e=>{
+    if(!drag||drag.pointer!==e.pointerId)return
+    move(e)
+    const {from,ghost,target}=drag
+    const to=target?.classList.contains('compatible')&&target.dataset.target
+    if(ghost)block=e.pointerId
+    cancel()
+    if(ghost&&to)transfer(from,to)
+  })
+  document.addEventListener('click',e=>{
+    if(block!=null&&e.detail&&(!e.pointerId||e.pointerId===block)){
+      block=null
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  },true)
+  for(const type of ['lostpointercapture','pointercancel']){
+    overlay.addEventListener(type,e=>{if(drag?.pointer===e.pointerId)cancel()})
+  }
+  window.addEventListener('blur',cancel)
+  window.addEventListener('resize',cancel)
+  return cancel
 }

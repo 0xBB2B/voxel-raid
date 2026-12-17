@@ -296,7 +296,7 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 .secure h3{color:#89f1c6;margin-bottom:.64em}
 .secure h3 span{display:flex;align-items:center;gap:.42em}
 .recovered{margin-bottom:1.36em}
-.rare-label,.panel .collected{color:#ff9888}
+.panel .collected{color:#ff9888}
 .panel .collected{font-weight:700;margin-top:.48em;text-align:center}
 .gallery-layout{display:grid;grid-template-columns:17.6em minmax(0,1fr);gap:1.45em}
 .catalog h3 span,.exhibit h3 small{font-size:.8em;color:#a7bbc6;font-weight:550}
@@ -347,20 +347,21 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 .gear-status b{display:block;color:var(--tier);margin-top:.17em}
 .gear-art{width:3em;height:3em;color:var(--tier);flex-shrink:0;filter:drop-shadow(0 .13em 0 #0716205c)}
 .ammo-shop h3{margin-bottom:.6em}
-.ammo-meter{height:.45em;background:#091720;display:flex}
-.amounts{display:flex;align-items:center;justify-content:space-between;margin:1.3em 0 1.05em;gap:.55em}
+
+.amounts{display:flex;align-items:center;justify-content:space-between;margin:.71em 0;gap:.55em}
+.ammo-shop h3 small{font-size:.8em;color:var(--mint)}
 .amounts .btn{min-width:4.5em;padding:.6em}
-.ammo-row{display:grid;align-items:center;grid-template-columns:3em 1fr 4.1em 5.8em 4em 10.25em;gap:.58em;
-  padding:.56em .78em .56em .58em;margin:.48em 0;border:1px solid #ffffff25;border-left:.2em solid var(--tier);
+.ammo-row{display:grid;align-items:center;grid-template-columns:3em 1fr 9em 8em 10.25em;gap:.58em;
+  padding:.45em .78em .45em .58em;margin:.4em 0;border:1px solid #ffffff25;border-left:.2em solid var(--tier);
   background:linear-gradient(105deg,color-mix(in srgb,var(--tier) 14%,#13222c),#0e1d27 60%);white-space:nowrap}
-.ammo-row.preferred{border-color:var(--tier)}
+
 .ammo-spec{line-height:1.4;color:var(--tier)}
 .ammo-spec small{display:block;color:#c0d3de;font-size:.82em}
+.carry-count{font-size:.88em;color:#b3c8d5}
 .ammo-row .stock{font-size:.94em;font-variant-numeric:tabular-nums;font-weight:700}
 .ammo-row .btn{font-size:.86em;padding:.56em .35em;gap:.4em}
-.ammo-row .priority:disabled{background:none;box-shadow:none}
-.preferred .priority{color:var(--tier);opacity:1}
-.priority .icon{width:1em;height:1em}
+
+
 .ammo-row .order:enabled{background:#54462761;box-shadow:inset 0 0 0 1px #ffcc5a80,0 .16em #0c151e}
 .ammo-bag{margin-bottom:1.26em}
 .ammo-bag h3 small{font-size:.76em;font-weight:550;color:#c0d3de}
@@ -372,6 +373,7 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 .med-stock{display:flex;align-items:center;gap:.74em}
 .med-stock .icon{color:var(--mint);background:#18483f;border:1px solid #80edbf66;padding:.5em;width:2.47em;height:2.47em}
 .med-stock small{display:block;font-size:.75em;color:#c6d6e1;margin-top:.25em}
+.med-orders{display:flex;gap:.43em;margin-left:auto}
 .med-buy{font-size:.86em;background:#1a5046;color:#ccffed;border:1px solid #69efb35c}
 .med-buy:disabled{opacity:.65}
 .armor-list h3 span{display:flex;align-items:center;gap:.44em}
@@ -381,7 +383,7 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 .gear-row>div{display:grid;gap:.19em;flex:1}
 .gear-row strong{font-size:.94em;color:var(--tier)}
 .gear-row small{font-size:.74em;color:#c0d3de;white-space:nowrap}
-.gear-row.worn{border-color:var(--tier)}
+
 .gear-price{font-size:.8em;gap:.38em;padding:.72em .78em;min-width:8.5em}
 .gear-price:enabled{border:1px solid #ffcc5a66;background:#54462761}
 .worn .gear-price:disabled{color:var(--mint);opacity:1;background:transparent;box-shadow:none}
@@ -516,13 +518,13 @@ body[data-screen="play"] #scene{cursor:none}
 @container ammo (max-width:42em){
   .amounts{flex-wrap:wrap;margin:.85em 0}
   .amounts .choice{width:100%}
-  .amounts .btn{flex:1;min-width:0;padding:.58em .2em}
-  .ammo-row{grid-template-columns:2.4em 3.2em 1fr 9.2em;gap:.44em;padding:.39em .58em;margin:.38em 0}
-  .ammo-row .gear-art{width:2.34em;height:2.34em}
-  .ammo-spec{grid-column:2/4}
-  .ammo-row .stock{text-align:right}
-  .ammo-row .priority{grid-column:1/3}
-  .ammo-row .order{grid-column:4}
+  .amounts .btn{flex:1;min-width:0;padding:.58em .2em;font-size:.84em}
+  .ammo-row{grid-template-columns:2em 3.75em minmax(0,1fr) 7.5em;gap:.12em .32em;padding:.39em .5em;margin:.38em 0}
+  .ammo-row .gear-art{grid-area:1/1/3/2;width:2em;height:2em}
+  .ammo-spec{grid-area:1/2/3/3}
+  .ammo-row .stock{grid-area:1/3/2/4;font-size:.78em}
+  .ammo-row .carry-count{grid-area:2/3/3/4;font-size:.78em}
+  .ammo-row .order{grid-area:1/4/3/5}
   .ammo-shop footer{flex-wrap:nowrap}
   .ammo-shop footer .btn{white-space:nowrap}
 }
@@ -552,9 +554,10 @@ body[data-screen="play"] #scene{cursor:none}
   .gear-row strong{font-size:.87em}
   .gear-row small{font-size:.66em}
   .gear-price{grid-column:1/-1;min-width:0;padding:.54em .15em}
-  .shop-intro{display:grid;grid-template-columns:1fr auto;gap:.35em}
+  .shop-intro{display:grid;grid-template-columns:1fr;gap:.55em}
   .shop-intro .med-stock{font-size:.92em}
-  .shop-intro .med-buy{grid-column:1/-1;font-size:.89em}
+  .med-orders{margin-left:0}
+  .med-orders .med-buy{flex:1;font-size:.88em;padding:.61em .25em;white-space:nowrap}
   .med-wallet{padding:0 .49em}
   .utilities{gap:.36em}
   .gear-status>div{padding:.44em .32em;gap:.31em}
@@ -741,6 +744,7 @@ body[data-screen="loot"] #time{display:none}
   .inventory-panel .live-status{order:0;margin-left:auto;width:auto;gap:.75em}
   .inventory-panel .panel-top{flex-wrap:nowrap}
   .cargo-layout{grid-template-columns:minmax(0,1fr);gap:.56em;--gap:.27em;--cell:min(6em,(91vh - 20.8em) / (var(--bag-rows) + 5))}
+  .inventory-panel:not(.loot) .cargo-layout{--cell:clamp(2.1em,(91vh - 36em) / (var(--bag-rows) + 2),6em)}
   .cargo{padding:.44em}
   .cargo-bag,.cargo-loot{row-gap:.4em}
   .panel .cargo h3{font-size:.93em}
@@ -762,60 +766,135 @@ body[data-screen="loot"] #time{display:none}
   .supplies .ammo-bag,.supplies .gear-status{margin-bottom:.32em}
 }
 
-/* 仓库 */
-.depot{width:min(94vw,77em);height:min(92vh,57em);font-size:clamp(11px,min(1.26vw,1.95vh),26px)}
-.depot .panel-body{overflow:hidden;flex:1;padding:1.04em}
-.warehouse{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 17.6em;gap:1.1em}
-.warehouse-main{min-height:0;overflow-y:auto;padding-right:.32em;scrollbar-width:thin}
-.warehouse-main h3{margin-bottom:.64em}
-.warehouse-main h3 span{color:var(--mint);font-family:var(--num)}
-.stock-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:clamp(3.85em,7.31vh,4.9em);gap:.26em;grid-auto-flow:dense}
-.depot-relics{display:flex;align-items:center;gap:.5em;color:#ffc3b5;margin-right:auto;font-size:.93em}
-.depot-relics .loot-art{width:1.65em;height:1.65em}
+/* 仓库和出战口袋 */
+.depot{width:min(96vw,82em);max-width:96vw;height:94vh;max-height:94vh;font-size:clamp(10px,min(1.23vw,1.92vh),27px)}
+.depot .panel-body{display:grid;grid-template-rows:minmax(0,1fr) 4.7em;gap:.85em;overflow:hidden;flex:1;padding:.95em}
+.depot .panel-top,.depot footer{padding:.75em 1.2em}
+body:is([data-screen=stash],[data-screen=armory]) #toast{bottom:auto;top:3.7vh;font-size:clamp(11px,1.09vw,18px);padding:.58em 1.1em;white-space:nowrap}
+.warehouse{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 25em;gap:1.16em}
+.warehouse-main{min-height:0;overflow:auto;padding:0 .35em .32em 0;scrollbar-width:thin;overscroll-behavior:contain;container-type:size}
+.panel .warehouse h3{margin:0 0 .58em;font-size:1.05em;height:1.45em}
+.warehouse h3 span{color:var(--mint);font-size:.93em}
+.warehouse-main>h3:first-child{position:sticky;top:0;background:#14242f;z-index:2}
+.warehouse .stock-pager{display:flex;gap:.62em}
+.stock-pager .tool{width:2.7em;height:1.65em}
+.stock-pager .icon{transform:rotate(90deg);width:1.25em;height:1.25em}
+.stock-pager .tool:first-child .icon{transform:rotate(-90deg)}
+.warehouse .pending-label{margin-top:.92em;color:#ffc388}
+.stock-grid,.pending-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:.2em;grid-auto-rows:max(3em,calc((100cqh - 4.1em) / 8))}
+.pending-grid{--cols:6}
+.depot-relics{display:flex;align-items:center;gap:.52em;color:#ffc3b5;margin-right:auto;font-size:.93em}
 .depot-relics:hover{color:#fff}
-.stock-empty,.stock-cell{min-width:0;min-height:0;border:1px solid #62768044;background:#0e1c2694;border-radius:.14em}
+.stock-empty,.stock-cell,.outfit-slot,.pocket{min-width:0;min-height:0;border:1px solid #7089984d;border-radius:.16em;overflow:hidden}
 .stock-empty{background:linear-gradient(135deg,#0b172198,#13232d80)}
-.stock-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.08em;background:linear-gradient(142deg,color-mix(in srgb,var(--tier) 17%,#112432),#0a1720);border-bottom:2px solid var(--tier);overflow:hidden}
-.stock-cell[data-size="2"]{grid-column:span 2}
-.stock-cell[aria-pressed=true],.stock-cell:hover{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);filter:brightness(1.17)}
-.stock-cell svg{width:2.04em;height:2.04em;max-height:48%;color:var(--tier)}
-.stock-cell .weapon-art{width:96%;height:1.65em}
-.stock-cell b{font-weight:600;font-size:.72em;white-space:nowrap}
-.stock-cell small{color:var(--tier);font-size:.66em;font-weight:700}
-.stock-info{display:flex;flex-direction:column;gap:1.32em;align-items:stretch;min-height:0;overflow:auto;padding:.9em;background:#0d1c26;border:var(--thin);text-align:center;border-top:2px solid var(--tier)}
-.stock-art{flex:0 1 14em;min-height:4.6em;display:grid;place-items:center;background:radial-gradient(color-mix(in srgb,var(--tier) 21%,#10222c),#10222c33 75%),linear-gradient(90deg,#abccdc09 1px,transparent 1px),linear-gradient(#abccdc09 1px,transparent 1px);background-size:auto,1.4em 1.4em,1.4em 1.4em}
-.stock-art svg{color:var(--tier);width:6.5em;height:6.5em;max-height:100%;filter:drop-shadow(0 .42em .54em #0006)}
-.stock-art .weapon-art{width:95%;height:auto}
-.stock-info b{font-size:1.24em;color:var(--tier)}
-.stock-info p{margin:.54em 0 0;font-size:.88em}
-.stock-actions{display:grid;gap:.7em;justify-content:stretch;color:var(--mint);font-size:.94em}
-.stock-actions button,.depot-upgrade button{width:100%;padding-inline:.42em;color:#fff}
-.stock-actions .gold-btn{color:#332302}
-.depot-upgrade{margin-top:auto;border-top:var(--thin);padding-top:1em}
-.warehouse-main .pending-label{margin-top:1em;color:#ffc388}
-@media(max-width:950px){
- .stock-grid{grid-template-columns:repeat(8,minmax(0,1fr))}
- .warehouse{grid-template-columns:minmax(0,1fr) 15em}
- .stock-info{gap:.71em;padding:.61em}
- .stock-art{flex-basis:6em}
- .stock-art svg{width:4.7em;height:4.7em}
+.stock-cell,.outfit-slot,.pocket{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;gap:.06em;
+ background:linear-gradient(142deg,color-mix(in srgb,var(--tier) 17%,#112432),#0a1720);border-bottom:2px solid var(--tier)}
+.stock-cell{z-index:1;container-type:size}
+.stock-cell svg,.outfit-slot svg,.pocket svg{color:var(--tier);height:48%;max-width:85%;width:auto;min-height:0}
+.stock-cell b,.stock-cell small,.pocket small{font-size:.74em;font-weight:700;line-height:1.16;white-space:nowrap}
+.stock-cell:not(.oversize) svg{height:42%}
+.stock-cell small,.pocket small{color:var(--tier);font-family:var(--num)}
+.stock-cell i,.pocket i{position:absolute;top:.24em;font:700 .69em/1 var(--num);color:var(--tier)}
+.stock-cell i{right:.3em}
+.stock-cell.oversize svg{height:56%}
+.stock-cell.oversize .weapon-art{width:86%;height:65%}
+.stock-cell.oversize b{font-size:.92em}
+@container (height < 3.2em) or (width < 3.6em){
+ .stock-cell b{display:none}
+ .stock-cell:not(.oversize) svg{height:60%}
+ .stock-cell i{display:none}
+ .stock-cell small{font-size:min(.8em,24cqw,30cqh)}
 }
-@media(max-width:680px) and (orientation:portrait){
- .depot{font-size:clamp(11px,3.36vw,16px)}
- .depot .panel-body{padding:.66em}
- .warehouse{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:.65em}
- .stock-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:4.8em}
- .stock-info{display:grid;grid-template-columns:4em 1fr auto;align-items:center;text-align:left;gap:.5em}
- .stock-art{min-height:3em}
- .stock-art svg{max-width:3.9em;max-height:3.9em}
- .stock-info b{font-size:1em}
- .stock-info p{font-size:.74em}
- .depot-upgrade{margin:0;text-align:center;padding:0;border:0}
- .depot-upgrade button{font-size:.78em;padding:.57em}
- .stock-actions{grid-area:2/1/3/-1;display:flex;font-size:.85em;justify-content:center}
- .depot footer{justify-content:space-between;gap:.28em}
- .depot-relics{font-size:.84em;flex-basis:100%;padding:.2em}
- .depot footer button{font-size:.84em;padding:.68em}
+@container (width > 8em){
+ .stock-cell i{display:block}
+}
+.kit-board{min-height:0;display:flex;flex-direction:column;padding-left:1.12em;border-left:var(--thin)}
+.outfit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:.43em;flex:1;min-height:0}
+.outfit-slot:first-child{grid-column:span 2}
+.outfit-slot{gap:.31em;padding:.48em .33em}
+.outfit-slot small{font-weight:600;color:#b3c6d1;font-size:.81em}
+.outfit-slot span,.pocket span{color:var(--tier)}
+.outfit-slot b{font-size:.83em;white-space:nowrap}
+.outfit-slot em{color:var(--tier);font:700 .94em var(--num);margin-left:.52em}
+.outfit-slot svg{flex:1;height:0;width:90%}
+.panel .kit-board .pocket-title{margin:.73em 0 .53em;justify-content:flex-start;gap:.64em}
+.pocket-title button{margin-left:auto;font-size:.79em;background:#314452;padding:.26em .55em;border:var(--thin)}
+.pocket-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.3em}
+.pocket{height:4.12em;gap:.2em}
+.pocket i{left:.3em}
+.pocket small{font-size:.81em}
+.stock-totals{display:flex;align-items:center;justify-content:space-between;margin-top:.75em;font-size:.87em}
+.stock-totals .icon{color:var(--mint);margin-right:.37em}
+.loadout-pockets{pointer-events:auto;background:#102130df;border:var(--thin);padding:.61em;font-size:.84em}
+.loadout-pockets .pocket-row{margin-top:.5em}
+.loadout-pockets .pocket{height:3.6em}
+.raid-pockets{margin-bottom:.64em}
+.raid-pockets .pocket{height:3.3em}
+.stock-info{display:flex;align-items:center;justify-content:center;gap:1em;padding:.45em .87em;background:#0c1a24;border:var(--thin);border-left:2px solid var(--tier,#69efb3)}
+.stock-art{width:6em;height:100%;color:var(--tier)}
+.stock-art svg{height:100%;width:100%}
+.stock-name b{color:var(--tier)}
+.stock-info p{margin:0;font-size:.89em}
+.stock-name p{font-size:.8em}
+.stock-actions{display:flex;gap:.56em;margin-left:auto;align-items:center;font-size:.93em}
+.stock-actions .btn{padding-inline:.91em}
+.stock-actions .trade-btn{color:#ffc8b7;background:#422e30;border:1px solid #a1685a}
+[data-from]{touch-action:none;cursor:grab;-webkit-touch-callout:none}
+:is(.stock-cell,.outfit-slot,.pocket):is([aria-pressed=true],:enabled:hover){border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold);filter:brightness(1.17)}
+[data-target].compatible{outline:1px dashed var(--mint);outline-offset:-1px}
+[data-target].target-ok{outline:2px solid var(--mint);outline-offset:-2px;background-color:#36ac7944;filter:brightness(1.32)}
+[data-target].target-bad:not(.warehouse-main){outline:2px solid #f17f70;outline-offset:-2px}
+[data-from].moving{opacity:.35}
+.kit-ghost{pointer-events:none;position:fixed;left:0;top:0;z-index:40;width:clamp(60px,8vw,132px);aspect-ratio:1.45;
+ display:grid;place-items:center;background:#102532db;border:2px solid var(--tier);color:var(--tier);box-shadow:0 .46em 1.2em #07121799}
+.kit-ghost svg{width:84%;height:80%}
+@media(max-height:520px) and (orientation:landscape),(max-width:890px) and (orientation:landscape){
+ .depot{height:97vh;max-height:97vh;font-size:clamp(9px,1.57vw,11px)}
+ .warehouse{grid-template-columns:minmax(0,1fr) 21em;gap:.62em}
+ .depot .panel-body{padding:.6em;gap:.48em;grid-template-rows:minmax(0,1fr) 3.98em}
+ .depot .panel-top,.depot footer{padding:.45em .8em}
+ .kit-board{padding-left:.6em}
+ .kit-board .pocket{height:3em}
+ .outfit-slot{padding:.22em .12em;gap:.13em}
+ .outfit-slot b{font-size:.79em}
+ .stock-totals{margin-top:.32em}
+ .stock-grid{grid-auto-rows:max(2.36em,calc((100cqh - 4.1em)/8))}
+ .stock-actions .btn{padding:.55em}
+ .stock-info{gap:.46em}
+ .stock-art{width:3.6em}
+ .loadout-pockets{padding:.43em}
+ .loadout-pockets .pocket,.raid-pockets .pocket{height:2.6em}
+ .loadout-pockets .pocket i,.raid-pockets .pocket i{display:none}
+}
+@media(max-aspect-ratio:49/50){
+ .depot{font-size:clamp(10px,2.85vw,19px)}
+ .depot .panel-body{padding:.65em;gap:.61em;grid-template-rows:minmax(0,1fr) 6.82em}
+ .warehouse{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 21.7em;gap:.68em}
+ .kit-board{padding:0;border:0}
+ .outfit-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+ .outfit-slot{grid-column:span 2;padding:.36em .12em;gap:.2em}
+ .outfit-slot:nth-child(n+4){grid-column:span 3}
+ .outfit-slot b{font-size:.86em}
+ .stock-grid{gap:.15em;grid-auto-rows:max(2.67em,calc((100cqh - 3.7em) / 8))}
+ .stock-info{display:grid;grid-template-columns:4.6em 1fr;grid-template-rows:auto auto;gap:.22em .75em}
+ .stock-info>p,.stock-actions{grid-column:1/-1;margin:auto;text-align:center}
+ .stock-art{height:2.73em}
+ .stock-actions .btn,.depot footer .btn{font-size:.93em;padding:.66em .58em}
+ .depot footer{flex-wrap:nowrap;gap:.35em;padding:.65em}
+ .depot footer .btn{font-size:.82em;white-space:nowrap;padding:.78em .37em;gap:.28em}
+ .depot footer .coin{width:1em;height:1em}
+ .stock-actions .btn{white-space:nowrap}
+ .depot-relics{gap:.26em;white-space:nowrap}
+ .depot-relics svg{display:none}
+ .loadout-pockets{padding:.27em}
+ .loadout-pockets .pocket{height:3.3em}
+ .loadout-pockets .pocket i{display:none}
+ .loadout-pockets .pocket small{font-size:.78em}
+}
+@media(max-aspect-ratio:49/50) and (max-height:700px){
+ .warehouse{grid-template-rows:minmax(0,1fr) 17.7em}
+ .kit-board .pocket{height:3.2em}
+ .kit-board .stock-totals{margin-top:.23em}
 }
 
 /* 人物装备与收藏室 */
@@ -873,6 +952,12 @@ body.turning #lobby,body.turning #overlay{opacity:0}
 .table-link:enabled:hover span{border-color:var(--accent);color:#fff;background:#283446f2}
 @media(orientation:landscape) and (max-height:580px){
  .panel.shop{font-size:clamp(10px,2.7vh,14px)}
+ .panel.shop .amounts{margin:.25em 0 .48em}
+ .ammo-shop .ammo-row{padding:.2em .56em;margin:.22em 0}
+ .ammo-shop .ammo-row svg{height:2.2em;width:2.2em}
+ .panel.ammo-shop .panel-body p{margin-top:.4em}
+ .ammo-shop .panel-body h3{margin-bottom:.33em}
+ .ammo-shop .amounts .btn{padding:.37em}
  .shop .panel-body{padding:.5em .84em}
  .shop .panel-top,.panel.shop footer{padding:.46em 1em}
  .shop-tabs{margin-bottom:.61em}

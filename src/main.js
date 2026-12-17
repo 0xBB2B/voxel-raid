@@ -5,13 +5,13 @@ import { createView } from './view.js'
 import { homeContent } from './home.js'
 import { createGallery, roomContent } from './gallery.js'
 import { collectionRoom } from './rooms.js'
-import { needsSpace } from './warehouse.js'
+import { atSlot, claim, fillPockets, moveStock, preferredSlot, purchase, repair, sellStock, unpack } from './warehouse.js'
 import { extractTime, Raid } from './raid.js'
 import { maps } from './maps.js'
-import { ammoCount, ammoGrades, buyAmmo, readAmmo, returnAmmo, selectAmmo } from './ammo.js'
+import { ammoCount, ammoGrades, carriedAmmo } from './ammo.js'
 import { inStation, upper } from './station.js'
-import { readProfile, profileKey, settle, buy, sell, upgrades, equip, kits, pistol, canClaimPistol, armor, buyArmor, buyMedkit, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
-import { cargoDrag } from './drag.js'
+import { readProfile, profileKey, settle, buy, sell, upgrades, syncSupplies, kits, pistol, canClaimPistol, armor, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
+import { cargoDrag, outfitDrag } from './drag.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
 import { HUD } from './hud.js'
@@ -61,6 +61,11 @@ function game(){
   document.addEventListener('visibilitychange',syncFps)
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
   const drag=cargoDrag(overlay,()=>raid,moveItem,action)
+  const cancelOutfit=outfitDrag(overlay,profile,changeKit)
+  function updatePager(){
+    const stock=$('.warehouse-main')
+    stock.querySelector('.stock-pager').hidden=stock.scrollHeight<=stock.clientHeight+1
+  }
   function resize() {
     const density=profile.quality==='low'?.83:profile.quality==='high'?Math.min(2,devicePixelRatio):
       Math.max(.78,Math.min(devicePixelRatio,1.65,Math.sqrt(2350000/(innerWidth*innerHeight))))
@@ -68,6 +73,7 @@ function game(){
     renderer.setSize(innerWidth,innerHeight,false)
     renderer.shadowMap.enabled=profile.quality!=='low'
     lobby.resize(innerWidth,innerHeight)
+    if(screen==='stash')updatePager()
     if(screen==='loadout')lobby.inspect($('.operator-stage').getBoundingClientRect())
     if(screen==='gallery')hall.resize()
     view?.resize(innerWidth,innerHeight)
@@ -75,7 +81,7 @@ function game(){
     dirty=true
   }
   function showHome(){
-    lobby.equip(profile.equipped,profile.gear)
+    lobby.equip(profile.equipped<0&&profile.sidearm?pistol.id:profile.equipped,profile.gear)
     home.innerHTML=homeContent(profile,maps[profile.map])
     caseButton=home.querySelector('.case-link')
     lobby.placeCase(caseButton,0)
@@ -99,6 +105,7 @@ function game(){
     const stockScroll=body?.querySelector('.warehouse-main')?.scrollTop
     const focused=document.activeElement?.dataset.action
     overlay.innerHTML=content[screen]()
+    if(screen==='stash')updatePager()
     if(screen==='loadout')lobby.inspect($('.operator-stage').getBoundingClientRect())
     if(screen==='gallery'){
       hall??=collectionRoom()
@@ -134,6 +141,7 @@ function game(){
   }
   function setScreen(name){
     drag.cancel()
+    cancelOutfit()
     const wasRunning=running()
     openingAt=null
     screen=name
@@ -185,16 +193,21 @@ function game(){
     view=raid=hud=report=null
     stack=[]
   }
-  function chooseWeapon(id){
-    if(!equip(profile,id))return
+  function syncKit(next=null){
+    selection=next
     save()
     showHome()
-    notify(id===pistol.id?'已领取星火手枪，每局配备 '+pistol.rounds+' 发独立白弹':'已装备'+kits[id].name)
+    dirty=true
+    renderPanel()
+  }
+  function changeKit(from,to){
+    if(!moveStock(profile,from,to))return notify('没有足够的空间放回物品')
+    sounds.play({type:'pickup'})
+    syncKit(to==='depot'?null:to)
   }
   function start(){
-    const unarmed=!profile.owned[profile.equipped]
-    if((unarmed||!ammoCount(profile.ammunition))&&canClaimPistol(profile)){
-      equip(profile,pistol.id)
+    if((profile.equipped<0||!ammoCount(carriedAmmo(profile)))&&canClaimPistol(profile)){
+      claim(profile,pistol.id)
       save()
     }
     sounds.play({type:'start'})
@@ -221,16 +234,16 @@ function game(){
       screen==='bag'&&(e.type==='hurt'||e.type==='healed'||e.type==='charged')||
       screen==='map'&&e.type==='powered'
     ))renderPanel()
-    if(e.type==='healed'){
-      profile.meds=raid.player.meds
+    if(e.type==='healed'||(e.type==='fire'||e.type==='charged')&&raid.slot===1){
+      syncSupplies(profile,raid)
+      save()
+    }
+    if(e.type==='hurt'&&e.absorbed){
+      profile.gear[e.slot]={...raid.player.gear[e.slot]}
       save()
     }
     if(e.type==='claimed'){
-      profile.owned[pistol.id]=true
-      save()
-    }
-    if((e.type==='fire'||e.type==='charged')&&raid.slot===1){
-      profile.ammunition=readAmmo(raid.ammunition)
+      claim(profile,pistol.id)
       save()
     }
     if(e.type==='result'){
@@ -258,6 +271,7 @@ function game(){
   }
   function action(name) {
     if(turn)return
+    if((name==='armory'||name==='stash')&&stack.at(-1)===name)return back()
     if(name==='stash'&&screen==='home'&&!reducedMotion.matches){
       if(openingAt===null){
         caseButton.classList.add('opening')
@@ -326,23 +340,58 @@ function game(){
     }
     const [verb,key,level]=name.split('-')
     const i=Number(key)
-    if(verb==='stock')selection={index:i,key:level}
+    if(verb==='page'){
+      const stock=$('.warehouse-main')
+      stock.scrollTop+=(key==='down'?1:-1)*Math.floor(stock.clientHeight*.75)
+      return
+    }
+    if(verb==='focus'){
+      selection=key
+      return renderPanel()
+    }
+    if(verb==='wear')return changeKit(key,preferredSlot(profile,atSlot(profile,key)))
+    if(verb==='unwear')return changeKit(key,'depot')
+    if(verb==='unpack'||verb==='fill'){
+      const ok=verb==='fill'?fillPockets(profile,key):unpack(profile)
+      if(!ok)return notify(verb==='fill'?'没有可用的口袋':'仓库空间不足')
+      return syncKit()
+    }
+    if(verb==='claim'){
+      if(claim(profile,i))syncKit()
+      return
+    }
+    if(verb==='repair'){
+      if(!repair(profile,key))return notify('行动币不足')
+      notify('耐久已恢复')
+      return syncKit(key)
+    }
+    if(verb==='trade'){
+      const income=sellStock(profile,key)
+      if(income===null)return
+      notify('已出售，获得 '+fmt(income)+' 行动币')
+      return syncKit()
+    }
     if(verb==='expand'){
       if(!expandWarehouse(profile))return notify('行动币不足，无法扩容')
       notify('仓库已扩容至 '+warehouseCapacity(profile)+' 格')
+      return syncKit()
     }
-    if(needsSpace(profile,verb,verb==='armor'?key:i))return notify('仓库已满，请先出售物资或扩容')
     if(verb==='amount')quantity=i
-    if(verb==='rounds'){
-      const amount=Number(level)
-      if(!buyAmmo(profile,i,amount))return
-      notify('已补充 '+amount+' 发'+ammoGrades[i].name+'，出战时优先使用')
+    if(['rounds','medkit','armor','gun'].includes(verb)){
+      const type={rounds:'ammo',medkit:'med',armor:'gear',gun:'gun'}[verb]
+      const id=type==='gear'?key:type==='med'?0:i
+      const n=type==='gun'?1:type==='med'?i:Number(level)
+      if(!purchase(profile,type,id,n))return notify('仓库空间不足，请先出售物品或扩容')
+      const label=type==='ammo'?n+' 发'+ammoGrades[i].name:type==='med'?n+' 个医疗包':
+        type==='gear'?armor[id].name:kits[i].name
+      notify(label+'已入库，前往仓库配装')
+      return syncKit()
     }
-    if(verb==='refund'){
-      if(!returnAmmo(profile,i))return
-      notify('已退回全部'+ammoGrades[i].name)
+    if(verb==='prefer'){
+      if(!carriedAmmo(profile).counts[i])return
+      profile.grade=i
+      return syncKit(selection)
     }
-    if(verb==='prefer'&&!selectAmmo(profile.ammunition,i))return
     if(verb==='load'){
       if(raid.action)return notify('请等'+raid.action.label+'完成后再切换')
       if(raid.startAction('reload',i))back()
@@ -361,17 +410,11 @@ function game(){
       profile[key]=!profile[key]
       sounds.enable();sounds.level()
     }
-    if(verb==='equip')chooseWeapon(i)
-    if(verb==='medkit'&&!buyMedkit(profile))return
-    if(verb==='armor'){
-      const repair=profile.gear[key].level===Number(level)
-      if(!buyArmor(profile,key,Number(level)))return
-      notify((repair?'已修复':'已穿戴')+level+' 级'+armor[key].name)
-    }
     if(verb==='buy'&&buy(profile,i))notify(upgrades[i].name+'已升至 Lv.'+(profile.levels[i]+1))
-    if(verb==='sell'||verb==='one'){
-      const earned=sell(profile,key==='all'?-1:i,verb==='one'?1:Infinity)
+    if(verb==='sell'){
+      const earned=sell(profile,key==='all'?-1:i)
       if(earned)notify('已出售物资，获得 '+fmt(earned)+' 行动币')
+      return syncKit()
     }
     if(verb==='take')return moveItem('loot',i,'bag')
     if(verb==='store')return moveItem('bag',i,'secure')
@@ -384,7 +427,7 @@ function game(){
     }
     if(verb==='layer')raid.mapLayer=i
     if(name==='unpin')raid.waypoint=null
-    if(['quality','toggle','buy','sell','one','expand','armor','medkit','rounds','refund','prefer'].includes(verb)){
+    if(['quality','toggle','buy'].includes(verb)){
       save()
       if(!raid)showHome()
     }

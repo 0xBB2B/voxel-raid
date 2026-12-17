@@ -14,7 +14,7 @@ const restore=p=>readProfile(JSON.stringify(p))
 const tick=(r,n,input={})=>{for(let i=0;i<n;i++)r.step(1/60,input)}
 
 test('金条保留原价，低一档物资的最高售价不超过高一档最低售价的一半',()=>{
-  const tiers=[0,1,2,3,4].map(t=>items.filter(i=>i.tier===t).map(i=>i.price))
+  const tiers=[0,1,2,3,4,5].map(t=>items.filter(i=>i.tier===t).map(i=>i.price))
   assert.deepEqual(tiers[4],[5880])
   for(let i=1;i<tiers.length;i++){
     assert.ok(Math.min(...tiers[i-1])>0)
@@ -26,8 +26,8 @@ test('金条保留原价，低一档物资的最高售价不超过高一档最�
   r.bag=bag
   r.finish('win')
   assert.equal(settle(p,r).value,worth(bag))
-  assert.equal(sell(p,-1),worth(bag))
-  assert.equal(p.money,money+worth(bag))
+  assert.equal(sell(p,-1),worth(bag)-items[10].price)
+  assert.equal(p.money,money+worth(bag)-items[10].price)
   assert.equal(p.stash[10],1)
 })
 
@@ -89,7 +89,7 @@ test('安全箱在各种结局只入库一次，普通背包仅在成功撤离�
   }
 })
 
-test('五种红色物资只收藏，旧档数量保留，单卖和全卖都无法移除',()=>{
+test('五种红色物资能单独出售，出售普通物资不误卖，展示记录永久保留',()=>{
   assert.equal(relicIds.length,5)
   assert.equal(new Set(relicIds.map(id=>items[id].art)).size,5)
   const p=readProfile('{"stash":[0,0,0,0,0,0,0,0,0,0,2]}')
@@ -100,11 +100,13 @@ test('五种红色物资只收藏，旧档数量保留，单卖和全卖都无�
   settle(p,r)
   const saved=restore(p)
   assert.deepEqual(relicIds.map(id=>saved.stash[id]),[3,1,1,1,1])
-  assert.equal(worth(relicIds),0)
-  for(const id of relicIds)assert.equal(sell(saved,id),0)
+  assert.ok(worth(relicIds)>0)
   saved.stash[0]=1
   assert.equal(sell(saved,-1),items[0].price)
   assert.deepEqual(saved.stash,p.stash)
+  for(const id of relicIds)assert.equal(sell(saved,id),items[id].price*p.stash[id])
+  assert.deepEqual(restore(saved).collection,relicIds)
+  assert.equal(worth(saved.stash.flatMap((n,id)=>n?[id]:[])),0)
 })
 
 test('死亡时只解锁安全箱中的红色物资',()=>{
@@ -148,7 +150,7 @@ test('每种红色藏品首次拿到时顺次检视约三秒，搜索和背包�
 test('检视遇到操作可立即中断，已放回的物品不会触发检视',()=>{
   const r=setup([11,12])
   r.takeAll()
-  r.drop(0)
+  r.drop(r.bag.indexOf(11))
   r.closeLoot()
   tick(r,1)
   assert.equal(r.inspection.id,12)

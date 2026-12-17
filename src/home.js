@@ -1,12 +1,12 @@
 import { badge, icon, coin, landscape, logo } from './art.js'
 import { fmt, clockText } from './util.js'
-import { ammoCount } from './ammo.js'
+import { ammoCount, carriedAmmo, carriedMeds } from './ammo.js'
 import { canClaimPistol } from './progress.js'
 
 export const toolButton = (id,symbol,label) => `<button class="tool" data-action="${id}" title="${label}" aria-label="${label}">${icon(symbol)}</button>`
 
 export function startLabel(profile,ready){
-  if(!profile.owned[profile.equipped]||!ammoCount(profile.ammunition))return canClaimPistol(profile)?'领手枪出战':'手枪出战'
+  if(profile.equipped<0||!ammoCount(carriedAmmo(profile)))return canClaimPistol(profile)?'领手枪出战':'手枪出战'
   return ready
 }
 
@@ -19,7 +19,7 @@ export function homeContent(profile,map) {
         <div class="level"><i style="width:${profile.xp%500/5}%"></i></div></div>
       </button>
       <div class="utilities">
-        <button class="wallet med-wallet" data-action="shop-armor" title="前往补给商店购买医疗包" aria-label="医疗包 ${profile.meds} 个，点击购买">${icon('med')}<strong>${profile.meds}</strong></button>
+        <button class="wallet med-wallet" data-action="stash" title="整理口袋" aria-label="医疗包 ${carriedMeds(profile)} 个，点击配装">${icon('med')}<strong>${carriedMeds(profile)}</strong></button>
         <div class="wallet" title="行动币">${coin}<strong>${fmt(profile.money)}</strong></div>
         ${toolButton('help','book','行动指南')}
         ${toolButton('sound',profile.sound?'sound':'quiet',profile.sound?'关闭声音':'开启声音')}

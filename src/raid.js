@@ -1,11 +1,11 @@
 import { applyMove, planMove } from './cargo.js'
 import { makeWorld } from './maps.js'
-import { ammoCount, ammoDamage, ammoGrades, availableGrade, readAmmo } from './ammo.js'
+import { ammoCount, ammoDamage, ammoGrades, availableGrade, carriedAmmo, carriedMeds, medkit } from './ammo.js'
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
 import { free, direction, enemyHit, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
-import { armor, byValue, generateLoot, isRelic, items, kits, knife, medkit, occupied, pistol, protection, tiers, upgrades } from './progress.js'
+import { armor, byValue, generateLoot, isRelic, items, kits, knife, occupied, pistol, protection, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
 export const inspectionTime=3
@@ -30,21 +30,23 @@ export class Raid {
     this.capacity=capacity
     const equipped=kits[profile.equipped]
     this.primary=equipped&&equipped!==pistol?equipped:null
-    this.sidearm=profile.owned[pistol.id]||profile.equipped===pistol.id
+    this.sidearm=profile.sidearm
+    this.blade=profile.blade
+    this.startPockets=profile.pockets
+    this.ammunition=carriedAmmo(profile)
     this.pistolRounds=this.sidearm?pistol.rounds:0
     this.slot=this.sidearm?2:3
-    if(this.primary&&(!this.sidearm||ammoCount(profile.ammunition)))this.slot=1
+    if(this.primary&&(!this.sidearm||ammoCount(this.ammunition)))this.slot=1
     this.bonusDamage=damage
     this.holstered=[]
     this.switching=null
     this.swing=null
     this.beat=0
     this.pulse=0
-    this.ammunition=readAmmo(profile.ammunition)
     this.player={...this.world.spawn,y:0,yaw:0,pitch:-.045,height:1.78,eye:1.56,health:100,
       stamina:100,exhausted:false,crouch:false,sprint:false,grounded:true,vy:0,speed:0,walk:0,
       gear:{helmet:{...profile.gear.helmet},vest:{...profile.gear.vest}},
-      meds:profile.meds,ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
+      meds:carriedMeds(profile),ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
     this.caches=this.world.caches.map(c=>({...c,opened:false,items:[]}))
     this.enemies=this.world.drones.map((e,id)=>{
       const hp=e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
@@ -214,7 +216,7 @@ export class Raid {
       return
     }
     if(type==='heal'){
-      if(!p.meds) return this.say('没有医疗包，请在大厅补给商店购买')
+      if(!p.meds) return this.say('口袋没有医疗包，请在仓库配装')
       if(p.health>=100) return this.say('生命值已满')
       this.action={type,label:'使用医疗包',duration:1.65,t:0}
     } else if(type==='reload'){
@@ -369,6 +371,10 @@ export class Raid {
       return false
     }
     const p=this.player
+    if(slot===3&&!this.blade){
+      this.say('近战武器位为空，可在大厅免费领取')
+      return false
+    }
     if(slot===2&&!this.sidearm){
       this.sidearm=true
       this.pistolRounds=pistol.rounds
@@ -607,7 +613,10 @@ export class Raid {
     const gear=p.gear[slot]
     const absorbed=Math.min(gear.hp,Math.round(damage*protection[gear.level]/100))
     gear.hp-=absorbed
-    if(absorbed&&!gear.hp)this.say(armor[slot].name+'已损坏')
+    if(absorbed&&!gear.hp){
+      gear.level=0
+      this.say(armor[slot].name+'已碎裂')
+    }
     p.health=Math.max(0,p.health-damage+absorbed)
     this.events.push({type:'hurt',from,absorbed,slot})
     this.underFire=.52

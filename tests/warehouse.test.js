@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buyAmmo, returnAmmo } from '../src/ammo.js'
-import { buyArmor, buyMedkit, equip, expandWarehouse, newProfile, pistol, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
+import { ammoCount, carriedAmmo, carriedMeds } from '../src/ammo.js'
+import { armor, collected, expandWarehouse, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
-import { needsSpace, warehouse } from '../src/warehouse.js'
+import { atSlot, claim, fillPockets, moveStock, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
 
 const reload=p=>readProfile(JSON.stringify(p))
 
@@ -26,36 +26,206 @@ test('仓库从 96 格开始升级，逐级扣款，旧档保留背包等级，�
   assert.equal(reload({...p,warehouseLevel:-1}).warehouseLevel,0)
 })
 
-test('商店购买的枪、护甲、药包和弹药在仓库可查，重复补给叠放，手枪不会占用主武器弹药格',()=>{
+const supplyKey=(p,type,id)=>'w'+p.reserve.findIndex(s=>s.type===type&&s.id===id)
+function checkGrid(p){
+  const {stock,used,capacity}=warehouse(p),seen=new Set()
+  for(const item of stock){
+    const {row,col,w,h,size}=item
+    assert.equal(w*h,size)
+    assert.ok(row>=0&&col>=0&&col+w<=12&&row+h<=capacity/12)
+    for(let y=row;y<row+h;y++)for(let x=col;x<col+w;x++){
+      const i=y*12+x
+      assert.equal(seen.has(i),false)
+      seen.add(i)
+    }
+  }
+  assert.equal(seen.size,used)
+}
+
+test('每件枪械和防具单独占地，换装后仓库保留未携带的装备',()=>{
   const p=newProfile()
-  p.money=30000
-  assert.ok(equip(p,2))
-  assert.ok(equip(p,pistol.id))
-  for(const slot of ['helmet','vest'])assert.ok(buyArmor(p,slot,2))
-  assert.ok(buyArmor(p,'helmet',3))
-  assert.ok(buyMedkit(p))
-  assert.ok(buyMedkit(p))
-  assert.ok(buyAmmo(p,2,90))
-  assert.ok(buyAmmo(p,2,15))
-  const {stock,used}=warehouse(reload(p))
-  assert.equal(used,8)
-  assert.deepEqual(stock.map(i=>i.key),['gun0','gun2','gun3','gearhelmet','gearvest','med0','ammo0','ammo2'])
-  assert.equal(stock.find(i=>i.key==='med0').count,2)
-  assert.equal(stock.find(i=>i.key==='ammo2').count,105)
-  assert.ok(returnAmmo(p,2))
-  assert.equal(warehouse(p).used,7)
-  assert.equal(sell(p,-1),0)
-  assert.equal(warehouse(p).used,7)
+  p.money=50000
+  for(const id of [0,1,2])assert.ok(purchase(p,'gun',id))
+  for(const slot of ['helmet','vest'])assert.ok(purchase(p,'gear',slot,4))
+  assert.equal(warehouse(p).used,29)
+  for(const [i,shape] of [[0,[4,2]],[1,[3,2]],[2,[5,1]],[3,[2,2]],[4,[2,3]]]){
+    const s=warehouse(p).stock.find(it=>it.key==='w'+i)
+    assert.deepEqual([s.w,s.h],shape)
+  }
+  checkGrid(p)
+  const before=JSON.stringify(p)
+  for(const [from,to] of [['w0','secondary'],['w4','helmet'],['w3','p4'],['w0','p1'],['p0','vest'],['p0','p5']]){
+    assert.equal(moveStock(p,from,to),false)
+  }
+  assert.equal(JSON.stringify(p),before)
+  assert.ok(moveStock(p,'w2','primary'))
+  assert.equal(p.equipped,2)
+  assert.equal(warehouse(p).used,32)
+  assert.ok(moveStock(p,'primary','depot'))
+  assert.equal(p.equipped,-1)
+  assert.equal(warehouse(p).used,37)
+  assert.equal(p.reserve.filter(s=>s.type==='gun').length,4)
+  assert.deepEqual(reload(p),p)
 })
 
-test('物资按实际大小入库，满仓仍保留带出物资，扩容和单件出售可以腾出位置',()=>{
+test('同款防具耐久独立，换下、修复、碎裂和撤离不会覆盖其他同款',()=>{
   const p=newProfile()
-  p.stash[0]=94
+  p.money=90000
+  for(const slot of ['helmet','vest']){
+    for(const level of [1,2,6])assert.equal(purchase(p,'gear',slot,level),false)
+    for(const level of [3,4,5,5])assert.ok(purchase(p,'gear',slot,level))
+  }
+  assert.ok(moveStock(p,'w2','helmet'))
+  const r=new Raid(p,6)
+  r.hit(20,{x:1,z:0},'helmet')
+  r.finish('win')
+  settle(p,r)
+  assert.equal(p.gear.helmet.hp,62)
+  assert.ok(moveStock(p,'w2','helmet'))
+  assert.equal(p.gear.helmet.hp,72)
+  const key='w'+(p.reserve.length-1)
+  assert.equal(atSlot(p,key).hp,62)
+  assert.ok(repair(p,key))
+  assert.equal(atSlot(p,key).hp,72)
+  assert.equal(repair(p,key),false)
+  const next=new Raid(reload(p),7)
+  next.hit(140,{x:1,z:0},'helmet')
+  assert.deepEqual(next.player.gear.helmet,{level:0,hp:0})
+  next.finish('win')
+  settle(p,next)
+  assert.deepEqual(p.gear.helmet,{level:0,hp:0})
+  assert.equal(atSlot(p,key).hp,72)
+  checkGrid(p)
+})
+
+test('子弹不同级不合并，医疗包六个一格，重复购买只受仓容和余额限制',()=>{
+  const p=newProfile()
+  p.money=20000
+  for(const n of [60,180,361])assert.ok(purchase(p,'ammo',2,n))
+  assert.ok(purchase(p,'ammo',3,60))
+  assert.ok(purchase(p,'med',0,31))
+  assert.equal(warehouse(p).used,13)
+  assert.deepEqual(p.reserve.map(s=>s.count),[120,120,120,120,120,1,60,6,6,6,6,6,1])
+  assert.ok(unpack(p))
+  assert.ok(fillPockets(p,'w0'))
+  assert.equal(ammoCount(carriedAmmo(p)),600)
+  assert.equal(carriedMeds(p),0)
+  const r=new Raid(p,123)
+  assert.equal(r.reserve+r.player.ammo,600)
+  r.fire()
+  r.finish('win')
+  settle(p,r)
+  assert.equal(carriedAmmo(reload(p)).counts[2],599)
+  assert.equal(p.reserve.find(s=>s.id===2).count,1)
+  assert.ok(unpack(p))
+  assert.ok(fillPockets(p,supplyKey(p,'med',0)))
+  const allMeds=new Raid(reload(p),42)
+  assert.equal(allMeds.player.meds,30)
+  assert.equal(allMeds.player.ammo,0)
+  assert.equal(ammoCount(allMeds.ammunition),0)
+  assert.equal(allMeds.reserve,0)
+  allMeds.fire()
+  assert.equal(allMeds.events.some(e=>e.type==='fire'),false)
+  assert.ok(moveStock(p,supplyKey(p,'ammo',3),'p4'))
+  assert.ok(moveStock(p,supplyKey(p,'ammo',2),'p1'))
+  assert.ok(moveStock(p,'p4','p0'))
+  assert.equal(p.pockets[0].id,3)
+  assert.equal(p.pockets[1].id,2)
+  assert.equal(carriedMeds(p),18)
+  assert.equal(ammoCount(carriedAmmo(p)),180)
+  assert.deepEqual(reload(p),p)
+  const before=p.reserve.map(s=>({...s}))
+  const loss=new Raid(p,21)
+  loss.finish('down')
+  settle(p,loss)
+  assert.ok(p.pockets.every(s=>!s))
+  assert.deepEqual(p.reserve,before)
+})
+
+test('仓库重排碎片空间，整件藏品和不同尺寸的防具可以刚好装满',()=>{
+  const p=newProfile()
+  p.stash[10]=1
+  assert.ok(purchase(p,'ammo',0,92*120))
   assert.equal(warehouse(p).used,96)
-  assert.equal(needsSpace(p,'equip',1),true)
-  assert.equal(needsSpace(p,'equip',pistol.id),false)
-  assert.equal(needsSpace(p,'rounds',0),false)
-  assert.equal(needsSpace(p,'rounds',1),true)
+  checkGrid(p)
+  const q=newProfile()
+  q.money=100000
+  for(let i=0;i<2;i++)assert.ok(purchase(q,'gear','vest',3))
+  for(let i=0;i<21;i++)assert.ok(purchase(q,'gear','helmet',3))
+  assert.equal(warehouse(q).used,96)
+  assert.equal(warehouse(q).pending.length,0)
+  checkGrid(q)
+})
+
+test('满仓只允许同类补齐，换装和购买失败时整笔保留',()=>{
+  const p=newProfile()
+  p.money=10000
+  assert.ok(purchase(p,'gun',2))
+  assert.ok(purchase(p,'ammo',2,119))
+  assert.ok(purchase(p,'ammo',0,90*120))
+  assert.equal(warehouse(p).used,96)
+  assert.ok(purchase(p,'ammo',2,1))
+  const before=JSON.stringify(p)
+  assert.equal(purchase(p,'ammo',2,1),false)
+  assert.equal(purchase(p,'med',0,1),false)
+  assert.equal(purchase(p,'gear','helmet',3),false)
+  assert.equal(moveStock(p,'w0','primary'),false)
+  assert.equal(moveStock(p,'primary','depot'),false)
+  assert.equal(unpack(p),false)
+  assert.equal(JSON.stringify(p),before)
+  assert.ok(expandWarehouse(p))
+  assert.ok(moveStock(p,'w0','primary'))
+  checkGrid(p)
+})
+
+test('仓库出售枪械、防具、弹药、药包和藏品，免费物品无法换钱，装备栏也可直接出售',()=>{
+  const p=newProfile()
+  p.money=100000
+  for(const [type,id,n,price] of [['gun',1,1,1650],['med',0,6,1200],['ammo',4,120,960],['gear','vest',5,7800]]){
+    assert.ok(purchase(p,type,id,n))
+    assert.equal(sellStock(p,'w0'),price)
+    assert.equal(sellStock(p,'w0'),null)
+    assert.equal(p.money,100000)
+  }
+  assert.ok(purchase(p,'gear','helmet',3))
+  assert.ok(moveStock(p,'w0','helmet'))
+  p.gear.helmet.hp=13
+  assert.equal(sellStock(p,'helmet'),Math.floor(armor.helmet.prices[3]/3))
+  assert.equal(p.gear.helmet.level,0)
+  assert.equal(sellStock(p,'primary'),1000)
+  assert.equal(sellStock(p,'p0'),0)
+  assert.ok(claim(p,3))
+  assert.equal(sellStock(p,'secondary'),0)
+  assert.equal(sellStock(p,'knife'),0)
+  assert.ok(claim(p,4))
+  p.stash[10]=1
+  assert.equal(sellStock(p,'i10.0'),items[10].price)
+  assert.equal(p.stash[10],0)
+  assert.ok(collected(reload(p),10))
+  assert.equal(sellStock(p,'i10.0'),null)
+})
+
+test('旧档转换保留重复读档前后的库存、弹药等级、口袋、已有藏品和防具耐久比例',()=>{
+  const old=reload({money:700,meds:6,owned:[true,true,true,true],equipped:1,
+    ammunition:{grade:2,counts:[40,40,40,40,140]},stash:[0,0,0,0,0,0,0,0,0,0,1],
+    gear:{helmet:{level:1,hp:6},vest:{level:6,hp:82}}})
+  assert.equal(old.money,700)
+  assert.equal(old.grade,2)
+  assert.equal(old.equipped,1)
+  assert.equal(old.sidearm,true)
+  assert.deepEqual(old.reserve.filter(s=>s.type==='gun').map(s=>s.id),[0,2])
+  assert.equal(carriedMeds(old),6)
+  const totals=carriedAmmo(old).counts
+  for(const s of old.reserve)if(s.type==='ammo')totals[s.id]+=s.count
+  assert.deepEqual(totals,[40,40,40,40,140])
+  assert.deepEqual(old.gear,{helmet:{level:3,hp:13},vest:{level:5,hp:63}})
+  assert.deepEqual(old.collection,[10])
+  assert.deepEqual(reload(old),old)
+})
+
+test('满仓带出物资进入待整理，扩容和单件出售后自动入库，巨量旧档不产生海量格子',()=>{
+  const p=newProfile()
+  p.stash[0]=96
   const r=new Raid(p,82)
   r.bag=[3,9,8]
   r.secure=[10]
@@ -63,35 +233,16 @@ test('物资按实际大小入库，满仓仍保留带出物资，扩容和单�
   settle(p,r)
   const state=warehouse(reload(p))
   assert.equal(state.used,96)
-  assert.equal(state.stock.reduce((s,i)=>s+i.size,0),96)
-  assert.equal(state.pending[0].count,6)
-  assert.equal(state.stock.filter(item=>item.id===10&&item.type==='item').length,0)
+  assert.equal(state.pending[0].count,10)
   assert.equal(sell(p,0,1),40)
-  assert.equal(warehouse(p).pending[0].count,5)
-  assert.equal(sell(p,10,1),0)
+  assert.equal(warehouse(p).pending[0].count,9)
   assert.ok(expandWarehouse(p))
   assert.deepEqual(warehouse(reload(p)).pending,[])
-  assert.equal(warehouse(p).used,101)
+  assert.equal(warehouse(p).used,105)
   assert.equal(sell(p,-1),state.total-40)
   assert.equal(p.stash[10],1)
-  assert.equal(warehouse(p).used,2)
-})
-
-test('仓库接受超量旧档，待整理不复制成海量格子，失败只结算安全箱',()=>{
-  const p=newProfile()
-  p.stash[2]=1000000000
-  const r=new Raid(p,98)
-  r.bag=[0,2,11]
-  r.secure=[9,12]
-  r.finish('down')
-  settle(p,r)
-  const saved=reload(p)
-  const state=warehouse(saved)
-  assert.equal(state.stock.length,48)
-  assert.equal(state.used,96)
-  assert.equal(state.pending[0].count,1000000000-47)
-  assert.equal(saved.stash[9],1)
-  assert.equal(saved.stash[0],0)
-  assert.equal(saved.stash[11],0)
-  assert.equal(saved.stash[12],1)
+  assert.equal(warehouse(p).used,4)
+  const huge=reload({stash:[0,0,1000000000]})
+  assert.equal(warehouse(huge).stock.length,48)
+  assert.equal(warehouse(huge).pending[0].count,1000000000-48)
 })

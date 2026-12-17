@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { emptyCache, Raid } from '../src/raid.js'
-import { buyAmmo } from '../src/ammo.js'
+import { carriedAmmo, carriedMeds, medkit } from '../src/ammo.js'
+import { atSlot, purchase, repair, repairPrice } from '../src/warehouse.js'
+import { buyAmmo, buyArmor, buyMedkit, equip, owned } from './prepare.js'
 import { maps } from '../src/maps.js'
 import { floorHeight, station } from '../src/station.js'
 import { direction, free, rayBox, visible, wallDistance } from '../src/physics.js'
-import { armor, armorPrice, buy, buyArmor, buyMedkit, columns, equip, generateLoot, items, kits, medkit, newProfile, occupied, pack, readProfile, sell, settle, tiers, worth } from '../src/progress.js'
+import { armor, buy, columns, generateLoot, items, kits, newProfile, occupied, pack, readProfile, sell, settle, tiers, worth } from '../src/progress.js'
 import { distance, random } from '../src/util.js'
 
 const tick=(r,s,input={})=>{
@@ -135,9 +137,9 @@ test('无护盾时直接损失生命，购买的医疗包生效一次，失败�
   assert.equal(p.stats.wins,0)
   assert.equal(p.stats.raids,1)
 })
-test('医疗包需购买，余额不足或达到上限时不扣款，使用中断时不消耗',()=>{
+test('医疗包需购买，余额不足时不扣款，整叠后仍可入库，使用中断时不消耗',()=>{
   const p=newProfile()
-  assert.equal(p.meds,0)
+  assert.equal(carriedMeds(p),0)
   const empty=new Raid(p,23)
   empty.hit(70,{x:0,z:1})
   empty.startAction('heal')
@@ -145,10 +147,11 @@ test('医疗包需购买，余额不足或达到上限时不扣款，使用中�
   p.money=medkit.price-1
   assert.equal(buyMedkit(p),false)
   assert.equal(p.money,medkit.price-1)
-  p.money=(medkit.limit+1)*medkit.price
-  for(let i=0;i<medkit.limit;i++)assert.ok(buyMedkit(p))
-  assert.equal(buyMedkit(p),false)
+  p.money=(medkit.stack+1)*medkit.price
+  for(let i=0;i<medkit.stack;i++)assert.ok(buyMedkit(p))
   assert.equal(p.money,medkit.price)
+  assert.equal(purchase(p,'med',0,1),true)
+  assert.equal(p.reserve.at(-1).count,1)
   const r=new Raid(readProfile(JSON.stringify(p)),45)
   r.enemies=[]
   r.startAction('heal')
@@ -158,7 +161,7 @@ test('医疗包需购买，余额不足或达到上限时不扣款，使用中�
   tick(r,.9)
   r.step(1/60,{fire:true})
   assert.equal(r.action,null)
-  assert.equal(r.player.meds,medkit.limit)
+  assert.equal(r.player.meds,medkit.stack)
   assert.equal(r.player.health,30)
   r.startAction('heal')
   tick(r,1.7)
@@ -166,19 +169,19 @@ test('医疗包需购买，余额不足或达到上限时不扣款，使用中�
   r.finish('win')
   settle(p,r)
   const next=new Raid(readProfile(JSON.stringify(p)))
-  assert.equal(next.player.meds,medkit.limit-1)
+  assert.equal(next.player.meds,medkit.stack-1)
 })
 
 test('迁移旧存档只退一次护盾升级费用，保留其他升级和物资',()=>{
   for(const [level,refund] of [0,3200,10700,24700].entries()){
     const old={...newProfile(),money:500,levels:[2,level,3]}
     old.stash[5]=11
-    delete old.meds
+    delete old.pockets
     let total=0
     const notify=n=>total+=n
     const p=readProfile(JSON.stringify(old),notify)
     assert.equal(p.money,500+refund)
-    assert.equal(p.meds,0)
+    assert.equal(carriedMeds(p),0)
     assert.deepEqual(p.levels,[2,3])
     assert.deepEqual(p.stash,old.stash)
     assert.deepEqual(readProfile(JSON.stringify(p),notify),p)
@@ -208,7 +211,7 @@ test('撤离倒计时在离开后归零，重新进入并停留 5 秒才入库',
   assert.equal(p.stash[10],1)
   assert.equal(p.stats.wins,1)
   const value=sell(p,-1)
-  assert.equal(value,worth(r.bag))
+  assert.equal(value,worth([1,2]))
   assert.equal(sell(p,-1),0)
   assert.equal(p.money,2500+value)
 })
@@ -524,7 +527,7 @@ test('高级装备成功带出后保留，失败只丢当前那件，仓库武�
   a.searched=3
   a.finish('win')
   assert.equal(settle(p,a).bonus,1400)
-  assert.deepEqual(p.owned,[true,false,true,false])
+  assert.deepEqual(owned(p),[true,false,true,false])
   assert.equal(p.money,1600)
   assert.equal(sell(p,4),items[4].price)
   assert.ok(equip(p,1))
@@ -534,7 +537,7 @@ test('高级装备成功带出后保留，失败只丢当前那件，仓库武�
   b.finish('abandon')
   assert.equal(settle(p,b).win,false)
   assert.equal(p.equipped,-1)
-  assert.deepEqual(p.owned,[true,true,false,false])
+  assert.deepEqual(owned(p),[true,true,false,false])
   assert.equal(p.stash[10],1)
   assert.equal(p.stash[7],0)
   const balance=1600+items[4].price-kits[1].price
@@ -613,13 +616,13 @@ test('大楼东西两道楼梯都能步行往返二层供电室',()=>{
 for(const m of maps){
   test(m.name+'实走搜箱、遇敌、'+(m.hard?'上楼拉闸':'直接前往撤离点')+'、撤离及读档',()=>{
     const p={...newProfile(),map:m.id}
-    if(m.hard)p.money=5000
-    const level=m.hard?2:1,grade=m.hard?4:3
+    p.money=m.hard?11000:6000
+    const level=m.hard?4:3,grade=m.hard?4:3
     assert.ok(buyArmor(p,'helmet',level))
     assert.ok(buyArmor(p,'vest',level))
     for(let i=0;i<(m.hard?5:3);i++)assert.ok(buyMedkit(p))
     assert.ok(buyAmmo(p,grade,210))
-    assert.equal(p.money,m.hard?170:10)
+    assert.equal(p.money,m.hard?620:360)
     const r=new Raid(p,3734)
     tick(r,.85,{forward:1})
     r.startAction('interact')
@@ -647,9 +650,9 @@ for(const m of maps){
     assert.equal(restored.stats.wins,1)
     assert.equal(restored.stats.kills,r.kills)
     assert.equal(restored.stats.total,expected)
-    assert.equal(restored.meds,r.player.meds)
-    assert.deepEqual(restored.ammunition,r.ammunition)
-    assert.ok(restored.ammunition.counts[grade]<210)
+    assert.equal(carriedMeds(restored),r.player.meds)
+    assert.deepEqual(carriedAmmo(restored),r.ammunition)
+    assert.ok(carriedAmmo(restored).counts[grade]<210)
     assert.equal(sell(restored,-1),expected)
   })
 }
@@ -752,7 +755,7 @@ test('背包按形状排放，自动旋转和重排后不会重叠、越界或�
 
 test('四种装备都能直接腰射，冲锋枪腰射最集中，每种开镜后都更准',()=>{
   for(const {id,charge,hip,spread} of kits){
-    const r=new Raid({...newProfile(),equipped:id},18)
+    const r=new Raid({...newProfile(),equipped:id===3?-1:id,sidearm:id===3},18)
     r.step(1/60,{fire:true})
     assert.equal(r.player.ammo,charge-1)
     assert.equal(r.spread,hip)
@@ -770,7 +773,7 @@ test('四种装备都能直接腰射，冲锋枪腰射最集中，每种开镜�
 test('四种装备的命中判定分别受各自最大游戏距离限制',()=>{
   assert.deepEqual(kits.map(k=>k.range),[85,40,165,32])
   for(const {id,range} of kits){
-    const r=new Raid({...newProfile(),equipped:id},18)
+    const r=new Raid({...newProfile(),equipped:id===3?-1:id,sidearm:id===3},18)
     const p=r.player,e=r.enemies[0]
     r.world.walls=[]
     r.enemies=[e]
@@ -887,13 +890,14 @@ test('探头随朝向左右移动视角和发射起点，松开回正，头部�
   assert.deepEqual(r.eye,origin)
 })
 
-test('头盔和护甲分开购买，金额不足或已有同等完好防具时不扣款',()=>{
+test('头盔和护甲只开放蓝紫金，余额不足或等级无效不扣款',()=>{
   const p=newProfile()
-  assert.ok(buyArmor(p,'helmet',1))
-  assert.ok(buyArmor(p,'vest',2))
-  const left=2500-armor.helmet.prices[1]-armor.vest.prices[2]
+  p.money=5000
+  assert.ok(buyArmor(p,'helmet',3))
+  assert.ok(buyArmor(p,'vest',3))
+  const left=5000-armor.helmet.prices[3]-armor.vest.prices[3]
   assert.equal(p.money,left)
-  for(const [slot,level] of [['helmet',1],['vest',1],['vest',3],['helmet',6],['helmet',-1],['helmet',7],['unknown',1]]){
+  for(const [slot,level] of [['helmet',1],['vest',2],['vest',3],['helmet',6],['helmet',-1],['helmet',7],['unknown',1]]){
     assert.equal(buyArmor(p,slot,level),false)
     assert.equal(p.money,left)
   }
@@ -905,7 +909,7 @@ test('头盔和护甲分开购买，金额不足或已有同等完好防具时�
   assert.equal(migrated.money,p.money)
   const corrupt=readProfile(JSON.stringify({gear:{helmet:{level:30,hp:800},vest:{level:1,hp:1234}}}))
   assert.equal(corrupt.gear.helmet.level,0)
-  assert.equal(corrupt.gear.vest.hp,armor.vest.durability[1])
+  assert.equal(corrupt.gear.vest.hp,armor.vest.durability[3])
 })
 
 test('头盔和护甲分别生效，穿戴状态随撤离结果保存，受损后可修复',()=>{
@@ -928,9 +932,9 @@ test('头盔和护甲分别生效，穿戴状态随撤离结果保存，受损�
   settle(profile,r)
   const saved=readProfile(JSON.stringify(profile))
   assert.deepEqual(saved.gear,r.player.gear)
-  const cost=armorPrice(saved,'helmet',3)
+  const cost=repairPrice(atSlot(saved,'helmet'))
   assert.ok(cost>0&&cost<armor.helmet.prices[3])
-  assert.ok(buyArmor(saved,'helmet',3))
+  assert.ok(repair(saved,'helmet'))
   assert.equal(saved.money,profile.money-cost)
   assert.equal(saved.gear.helmet.hp,39)
   const next=new Raid(saved)
@@ -941,8 +945,9 @@ test('头盔和护甲分别生效，穿戴状态随撤离结果保存，受损�
 
 test('探出掩体的头部可被单独命中，耐久耗尽后不再抵消伤害',()=>{
   const p=newProfile()
-  buyArmor(p,'helmet',1)
-  buyArmor(p,'vest',1)
+  p.money=5000
+  buyArmor(p,'helmet',3)
+  buyArmor(p,'vest',3)
   p.gear.helmet.hp=1
   const r=new Raid(p,6)
   tick(r,.5,{lean:1})
@@ -952,7 +957,7 @@ test('探出掩体的头部可被单独命中，耐久耗尽后不再抵消伤�
     r.shotsTick(.1)
   }
   assert.equal(r.player.health,81)
-  assert.equal(r.player.gear.helmet.hp,0)
+  assert.deepEqual(r.player.gear.helmet,{level:0,hp:0})
   assert.equal(r.player.gear.vest.hp,p.gear.vest.hp)
   r.finish('win')
   settle(p,r)

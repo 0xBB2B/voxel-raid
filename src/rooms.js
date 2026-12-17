@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Blocks, glow, group, shade } from './blocks.js'
-import { items, relicIds } from './progress.js'
+import { collected, items, relicIds } from './progress.js'
 import { relicModel } from './relics.js'
 
 // 装备间和收藏室共用金属墙板、地砖和侧灯，展桌及人物均为独立的三维模型。
@@ -137,7 +137,7 @@ export function collectionRoom(){
   function show(el,profile){
     buttons=[...el.querySelectorAll('.table-link')]
     for(const table of tables){
-      const owned=profile.stash[table.id]>0
+      const owned=collected(profile,table.id)
       if(owned&&!table.exhibit){
         const mount=group(table.root)
         mount.scale.setScalar(.504)
