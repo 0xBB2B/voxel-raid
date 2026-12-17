@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { atmosphere, Blocks, group, shade, glow, disposeTree, tint } from './blocks.js'
 import { warden } from './warden.js'
+import { cameraMotion } from './camera.js'
 import { pulseModel } from './hero.js'
 import { pistol } from './progress.js'
 import { buildEnvironment } from './environment.js'
@@ -338,6 +339,7 @@ function effects(scene) {
 }
 
 export function createView(raid) {
+  const motion=cameraMotion(raid)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1,.055,230)
   const {sun,sky}=atmosphere(scene,{winter:raid.map.winter})
   sun.shadow.autoUpdate=false
@@ -358,7 +360,7 @@ export function createView(raid) {
     snow=b.mesh(scene,false,false)
   }
   return {
-    scene,camera,sun,
+    scene,camera,sun,capture:motion.capture,
     resize(w,h){
       hands.camera.aspect=camera.aspect=w/h
       hands.camera.fov=59+26*clamp(1-w/h,0,.66)
@@ -370,16 +372,13 @@ export function createView(raid) {
       if(e.type==='fire')hands.fire()
       fx.event(e,camera)
     },
-    update(dt,shake){
+    update(dt,steady,alpha){
       const p=raid.player,t=raid.elapsed
-      const bob=shake?Math.min(p.speed*.2,1)*(1-p.aim*.81):0
-      const shakeFactor=shake?raid.underFire:0
       const aspect=camera.aspect
-      const fov=raid.fieldOfView(aspect<.85?85:72)+(p.sprint?Math.min(4,p.speed*.55):0)
-      if(fov!==camera.fov){camera.fov=fov;camera.updateProjectionMatrix()}
-      const eye=raid.eye
-      camera.position.set(eye.x,eye.y+Math.sin(p.walk*2)*bob*.03,eye.z)
-      camera.rotation.set(p.pitch+Math.sin(t*36)*shakeFactor*.018,-p.yaw,-p.lean*.153+Math.sin(p.walk)*.006*bob+Math.sin(t*47)*shakeFactor*.022,'YXZ')
+      const pose=motion.sample(alpha,dt,steady,aspect<.85?85:72)
+      if(pose.fov!==camera.fov){camera.fov=pose.fov;camera.updateProjectionMatrix()}
+      camera.position.set(pose.x,pose.y,pose.z)
+      camera.rotation.set(pose.pitch,-pose.yaw,pose.roll,'YXZ')
       camera.updateMatrixWorld()
       if(Math.abs(lastShadowX-p.x)>5||Math.abs(lastShadowZ-p.z)>5){
         lastShadowX=Math.round(p.x);lastShadowZ=Math.round(p.z)
@@ -394,7 +393,8 @@ export function createView(raid) {
       enemies.forEach((fn,i)=>fn(raid.enemies[i],t))
       while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
       crates.forEach(fn=>fn(t))
-      hands.update(p,raid.action,dt,shake)
+      hands.update(pose,raid.action,dt,!steady)
+      this.aim=pose.aim
       if(raid.inspection){
         inspection??=createInspection()
         inspection.update(raid.inspection.id,raid.inspection.elapsed/inspectionTime,aspect)

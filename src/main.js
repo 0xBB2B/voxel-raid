@@ -73,7 +73,7 @@ function game(){
   function renderPanel(){
     const content={
       stats:()=>panels.records(profile), help:()=>panels.guide(touch),
-      settings:()=>panels.settings(profile), maps:()=>panels.selectMap(profile),
+      settings:()=>panels.settings(profile,touch), maps:()=>panels.selectMap(profile),
       pause:()=>panels.pause(raid), stash:()=>panels.stash(profile),
       armory:()=>panels.armory(profile),
       gallery:()=>panels.gallery(profile),
@@ -385,9 +385,11 @@ function game(){
     dirty=false
     if(view){
       if(running()){
+        if(screen==='play')input.flushMouse(elapsed)
         accumulator+=elapsed
         const prev=Math.floor(raid.extract)
         while(accumulator>=dt&&running()) {
+          view.capture()
           raid.step(dt,screen==='play'?input.consume(dt):{browsing:true})
           accumulator-=dt
           for(const event of raid.events)handle(event)
@@ -395,8 +397,9 @@ function game(){
         }
         if(Math.floor(raid.extract)>prev)sounds.play({type:'tick'})
       }
-      view.update(elapsed,profile.shake)
-      hud.update(view.camera,profile.hints)
+      if(!running())view.capture()
+      view.update(elapsed,profile.steadyCamera,accumulator/dt)
+      hud.update(view.camera,profile.hints,view.aim)
       if(browsing())updatePanelStatus()
       view.draw(renderer)
     } else {

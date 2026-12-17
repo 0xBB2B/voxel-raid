@@ -123,7 +123,7 @@ export function buyMedkit(p){
 }
 export function newProfile() {
   return {money:2500, xp:0, meds:0, equipped:0, owned:kits.map(k=>k.id===0), levels:[0,0], stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
-    ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', hints:true, shake:true}
+    ammunition:readAmmo(),gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', hints:true, smoothMouse:true, steadyCamera:true}
 }
 export function readProfile(data,onRefund){
   const fresh=newProfile()
@@ -131,7 +131,7 @@ export function readProfile(data,onRefund){
   let raw
   try { raw=JSON.parse(data) } catch { return fresh }
   if(!raw || typeof raw!=='object')return fresh
-  for(const key of ['sound','hints','shake']) if(typeof raw[key]==='boolean')fresh[key]=raw[key]
+  for(const key of ['sound','hints','smoothMouse','steadyCamera']) if(typeof raw[key]==='boolean')fresh[key]=raw[key]
   for(const key of ['volume','sensitivity','money','xp','map']){
     if(Number.isSafeInteger(raw[key]))fresh[key]=clamp(raw[key],0,key==='map'?1:key==='money'||key==='xp'?1e12:100)
   }

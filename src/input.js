@@ -7,11 +7,13 @@ const withinTap=(t,e)=>Math.hypot(e.clientX-t.x,e.clientY-t.y)<=tapSlop
 export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   const held=new Set(), touches=new Map()
   let dx=0,dz=0,click=false,press=null,left=false,right=false,jump=false
+  let mouseX=0,mouseY=0,carryX=0,carryY=0
   let dragging=false,lastX=0,wasLocked=false,releasing=false,locking=false,aimButton=null
   let closingEscape=false,nativeFirst=false,lastEscape=-Infinity
   function reset() {
     held.clear()
     dx=dz=0
+    mouseX=mouseY=carryX=carryY=0
     press=null
     click=left=right=jump=false
     aimButton?.classList.remove('active')
@@ -156,8 +158,24 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
   })
   document.addEventListener('mousemove',e=>{
     if(!play()||touch)return
-    if(document.pointerLockElement===canvas||e.target===canvas||e.buttons)motion(e.movementX,e.movementY)
+    if(document.pointerLockElement===canvas||e.target===canvas||e.buttons){
+      mouseX+=e.movementX
+      mouseY+=e.movementY
+    }
   })
+  // 每个画面处理一次鼠标位移。只把少量位移分到紧邻的下一帧，开枪时立即对准。
+  function flushMouse(dt){
+    if(!mouseX&&!mouseY&&!carryX&&!carryY)return
+    const distance=Math.hypot(mouseX,mouseY)
+    const smooth=profile.smoothMouse&&!click&&distance>0&&dt>0&&dt<.05
+    const weight=smooth?Math.min(.5,.006/dt,6/distance,1-20*dt):0
+    const nextX=mouseX*carryX<0?0:mouseX*weight
+    const nextY=mouseY*carryY<0?0:mouseY*weight
+    motion(mouseX+carryX-nextX,mouseY+carryY-nextY)
+    carryX=nextX
+    carryY=nextY
+    mouseX=mouseY=0
+  }
   document.addEventListener('pointerdown',e=>{
     if(current()==='home'&&e.target===canvas) {
       dragging=true;lastX=e.clientX
@@ -248,5 +266,5 @@ export function controls({canvas,profile,touch,current,action,turn,lobby}) {
     press=null
     return input
   }
-  return {lock,release,reset,consume}
+  return {lock,release,reset,consume,flushMouse}
 }

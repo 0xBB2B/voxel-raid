@@ -8,7 +8,7 @@ function controlsTest(t,start='play',touch=false){
   globalThis.window=new EventTarget()
   globalThis.innerWidth=844
   t.after(()=>{delete globalThis.document;delete globalThis.window;delete globalThis.innerWidth})
-  let screen=start,look=0
+  let screen=start,look=0,pitch=0
   const stack=[]
   const events=[]
   const canvas={closest:()=>null,requestPointerLock(){events.push('lock')}}
@@ -26,7 +26,13 @@ function controlsTest(t,start='play',touch=false){
     if(screen==='play')input.lock()
     else input.release()
   }
-  const input=controls({canvas,profile:{sensitivity:50},touch,current:()=>screen,action,turn:x=>look+=x})
+  const profile={sensitivity:50,smoothMouse:true}
+  const input=controls({canvas,profile,touch,current:()=>screen,action,turn:(x,y)=>{look+=x;pitch+=y}})
+  function mouse(x,y=0,type='mousemove'){
+    const e=Object.assign(new Event(type,{cancelable:true}),{movementX:x,movementY:y,button:0})
+    Object.defineProperty(e,'target',{value:canvas})
+    doc.dispatchEvent(e)
+  }
   function pointer(type,x=100,y=100,id=1,control){
     const target=control?{
       dataset:{control},closest(){return this},classList:{add(){},remove(){},toggle(){}},
@@ -41,9 +47,82 @@ function controlsTest(t,start='play',touch=false){
     doc.dispatchEvent(e)
     return e.defaultPrevented
   }
-  return {key,pointer,events,change,action,doc,read:()=>input.consume(1/60),look:()=>look,
+  return {key,pointer,mouse,profile,frame:input.flushMouse,pitch:()=>pitch,
+    events,change,action,doc,read:()=>input.consume(1/60),look:()=>look,
     screen:()=>screen}
 }
+
+test('鼠标按画面合并两轴位移，匀速转动更均匀，停手后最多补一帧且总角度不变',t=>{
+  const {mouse,frame,look,pitch,change}=controlsTest(t)
+  change(true)
+  const k=.00065+50*.000033
+  for(let i=0;i<48;i++){
+    const start=look()
+    mouse(1,-2)
+    mouse(i%2?6:2,-1)
+    assert.equal(look(),start)
+    frame(1/120)
+    if(i)assert.ok(Math.abs(look()-start-5*k)<1e-9)
+  }
+  frame(1/120)
+  assert.ok(Math.abs(look()-240*k)<1e-9)
+  assert.ok(Math.abs(pitch()+144*k)<1e-9)
+  const end=look()
+  for(let i=0;i<60;i++)frame(1/120)
+  assert.equal(look(),end)
+})
+
+test('鼠标急转后能立刻反向，点击开火前用完位移，关闭平滑和低帧率下没有拖尾',t=>{
+  const {mouse,frame,look,read,profile}=controlsTest(t)
+  const k=.00065+50*.000033
+  mouse(200)
+  frame(1/144)
+  assert.ok(look()>=194*k)
+  mouse(-200)
+  frame(1/144)
+  assert.ok(Math.abs(look())<1e-9)
+  mouse(7)
+  frame(1/60)
+  mouse(3)
+  mouse(0,0,'mousedown')
+  frame(1/60)
+  assert.ok(read().fire)
+  assert.ok(Math.abs(look()-10*k)<1e-9)
+  mouse(0,0,'mouseup')
+  mouse(10)
+  frame(.1)
+  assert.ok(Math.abs(look()-20*k)<1e-9)
+  profile.smoothMouse=false
+  mouse(-20)
+  frame(1/165)
+  assert.ok(Math.abs(look())<1e-9)
+})
+
+test('菜单、背包、失焦和鼠标解锁清空待转角度，恢复时镜头不跳动',t=>{
+  const {mouse,frame,look,action,change}=controlsTest(t)
+  for(const panel of ['pause','bag','map','loot']){
+    mouse(8)
+    frame(1/120)
+    const before=look()
+    mouse(30)
+    action(panel)
+    mouse(40)
+    action('back')
+    frame(1/120)
+    assert.equal(look(),before)
+  }
+  change(true)
+  const before=look()
+  mouse(12)
+  window.dispatchEvent(new Event('blur'))
+  frame(1/120)
+  assert.equal(look(),before)
+  mouse(20)
+  change(false)
+  action('back')
+  frame(1/120)
+  assert.equal(look(),before)
+})
 
 test('触屏在画面轻点一次只开一枪，轻微手抖不移动准星，滑动来回只转向',t=>{
   const {pointer,read,look}=controlsTest(t,'play',true)

@@ -258,7 +258,7 @@ export class HUD {
     this.refs.feed.textContent=s
     this.feedUntil=this.raid.elapsed+2.18
   }
-  update(camera,hints) {
+  update(camera,hints,aim) {
     const r=this.raid,p=r.player,el=this.refs
     const set=(id,text)=>{
       if(el[id].textContent!==String(text))el[id].textContent=text
@@ -354,7 +354,7 @@ export class HUD {
     const g=this.marks
     g.clearRect(0,0,this.w,this.h)
     indicators(g,this.w,this.h,this.unit,camera,r,!el['blast-alert'].hidden)
-    if(r.kit.id===2&&p.aim>=.86)scope(g,this.w,this.h,this.unit)
+    if(r.kit.id===2&&aim>=.86)scope(g,this.w,this.h,this.unit)
     compass(g,this.w,this.unit,p.yaw)
     if(!r.inspection)reticle(g,this.w,this.h,this.unit,r,this.hitMark,this.from)
   }

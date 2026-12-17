@@ -79,9 +79,9 @@ export class Raid {
     if(!zoom||!p.aiming||this.action)return
     p.zoom=step?clamp(p.zoom+step,0,zoom.length-1):(p.zoom+1)%zoom.length
   }
-  fieldOfView(base){
+  fieldOfView(base,aim=this.player.aim){
     const aimed=this.kit.fov??2*Math.atan(Math.tan(base*Math.PI/360)/this.magnification)*180/Math.PI
-    return mix(base,aimed,this.player.aim)
+    return mix(base,aimed,aim)
   }
   get spread(){
     const hip=this.kit.hip*(1+Math.min(this.player.speed,5)*.075)
