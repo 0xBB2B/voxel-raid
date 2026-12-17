@@ -62,6 +62,7 @@ export function settings(p,touch) {
     <p>稳定视角可关闭走路和受击时的镜头晃动，冲刺时视野保持不变。</p>
     ${toggle('sound','游戏音效')}${slider('volume','音效音量')}
     <div class="pref"><strong>画面质量</strong><div class="choice">${[['low','流畅'],['auto','自动'],['high','高清']].map(([k,n])=>btn('quality-'+k,n,p.quality===k?'picked':'')).join('')}</div></div>
+    ${toggle('showFps','显示实时帧数（FPS）')}
     ${toggle('hints','新手提示')}
     <p>设置自动保存在当前浏览器。若画面卡顿，可选择「流畅」。</p>
   `,btn('back','完成','gold-btn'),'compact')

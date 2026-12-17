@@ -15,6 +15,7 @@ import { cargoDrag } from './drag.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
 import { HUD } from './hud.js'
+import { createFpsMeter } from './fps.js'
 import * as panels from './panels.js'
 import { clockText, fmt } from './util.js'
 
@@ -54,6 +55,10 @@ function game(){
   let hall,turn,exhibit,selection,shopTab='weapon'
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
   const running=()=>screen==='play'||browsing()
+  const animated=()=>running()||screen==='home'||screen==='loadout'||screen==='gallery'||screen==='catalog'
+  const fps=createFpsMeter($('#fps'))
+  const syncFps=()=>fps.show(profile.showFps&&animated()&&!document.hidden)
+  document.addEventListener('visibilitychange',syncFps)
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
   const drag=cargoDrag(overlay,()=>raid,moveItem,action)
   function resize() {
@@ -143,6 +148,7 @@ function game(){
     hudEl.inert=dialog
     hudEl.hidden=!raid||name==='result'
     document.body.dataset.screen=screen
+    syncFps()
     if(name==='home'||name==='play')lobby.inspect(null)
     if(name==='loadout'||name==='gallery')home.hidden=true
     if(dialog){
@@ -417,6 +423,7 @@ function game(){
     requestAnimationFrame(frame)
     const elapsed=then?Math.min(.14,(now-then)/1000):0
     then=now
+    if(now&&profile.showFps)fps.frame(now)
     if(screen==='catalog')return gallery.draw(elapsed)
     let yaw=0
     if(turn){
@@ -439,7 +446,7 @@ function game(){
       hall.update(now/1000,yaw)
       return renderer.render(hall.scene,hall.camera)
     }
-    if(!dirty&&!running()&&screen!=='home'&&screen!=='loadout')return
+    if(!dirty&&!animated())return
     dirty=false
     if(view){
       if(running()){
