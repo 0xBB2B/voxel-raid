@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newProfile, settle } from '../src/progress.js'
+import { kits, newProfile, pistol, settle } from '../src/progress.js'
+import { cameraMotion } from '../src/camera.js'
+import { inventoryPanel } from '../src/panels.js'
 import { Raid } from '../src/raid.js'
 import { floorHeight } from '../src/station.js'
 import { TeamHost } from '../src/team-host.js'
 import { TeamRaid } from '../src/team-raid.js'
 import { Battle, acceptInput, battleAction, snapshot } from '../src/team-battle.js'
-import { callSign, canStart, loadout, protocol, tickDuration, ticket } from '../src/protocol.js'
+import { callSign, canStart, frameTicks, loadout, protocol, tickDuration, ticket } from '../src/protocol.js'
 import { decodeInvite, encodeInvite } from '../src/team-rtc.js'
 import { cargoGrid } from '../src/cargo.js'
 
@@ -39,6 +41,212 @@ function battle(map=0,n=2){
 }
 const run=(b,n)=>{for(let i=0;i<n;i++)b.step()}
 const move=(s,data)=>acceptInput(s,{seq:s.seq+1,yaw:0,pitch:0,...data})
+
+function connectRaid(b,s){
+  const link={id:s.member.id,send(type,data){
+    if(type==='input')acceptInput(s,data)
+    if(type==='action')battleAction(s,data,b.seats)
+  }}
+  const frame=copy(snapshot(b.world(),s,true))
+  const raid=new TeamRaid(s.member.profile,{map:b.map,seed:b.seed,primary:s.raid.primary?.id??-1,frame},link)
+  return {raid,sync(){
+    const next=copy(snapshot(b.world(),s))
+    raid.receive(next)
+    return next
+  }}
+}
+
+test('只发送哨兵的变化，跳过拥堵帧后坐标、预警、击毁和重连都与战局一致',()=>{
+  const b=squadBattle(1,2,0),[a,c]=b.seats
+  const active=connectRaid(b,a),slow=connectRaid(b,c)
+  const elite=b.lead.enemies.find(e=>e.elite&&!e.boss)
+  assert.deepEqual(active.sync().changes,[])
+  let total=0,full=0
+  for(let step=1;step<=80;step++){
+    run(b,frameTicks)
+    if(step===12)elite.target={x:1,y:2,z:3}
+    if(step===22){elite.hp=0;elite.target=null}
+    const next=active.sync()
+    const rows=copy(b.world().enemies)
+    total+=JSON.stringify(next.changes).length
+    full+=JSON.stringify(rows).length
+    assert.equal(next.enemies,undefined)
+    assert.deepEqual(active.raid.enemyRows,rows)
+    if(step%9===0){
+      slow.sync()
+      assert.deepEqual(slow.raid.enemyRows,rows)
+    }
+    if(step===12)assert.deepEqual(active.raid.enemies[elite.id].target,elite.target)
+  }
+  assert.ok(total<full*.75)
+  const again=connectRaid(b,c)
+  assert.deepEqual(again.raid.enemyRows,active.raid.enemyRows)
+  assert.equal(again.raid.enemies[elite.id].hp,0)
+  assert.equal(again.raid.enemies[elite.id].target,null)
+})
+
+test('连续输入按实际模拟的次数确认，移动、开镜、转向及短按开火及时响应，首发只播放一次',()=>{
+  const b=battle(),[a]=b.seats
+  const {raid,sync}=connectRaid(b,a)
+  raid.advance(tickDuration,()=>({forward:1}))
+  raid.advance(tickDuration,()=>({forward:1}))
+  assert.equal(a.seq,1)
+  run(b,1)
+  assert.equal(sync().held,1)
+  assert.equal(raid.inputs.length,1)
+  assert.ok(Math.abs(raid.correction.z)<1e-8)
+  run(b,1)
+  sync()
+  assert.equal(raid.inputs.length,0)
+  raid.advance(tickDuration,()=>({aim:true}))
+  assert.ok(raid.player.aim>0&&a.input.aim)
+  raid.look(.14,.02)
+  raid.advance(tickDuration,()=>({aim:true}))
+  assert.ok(Math.abs(a.input.yaw-raid.player.yaw)<1e-8)
+  assert.deepEqual(raid.advance(tickDuration,()=>({fire:true,aim:true})),{type:'trigger',kit:0})
+  assert.equal(raid.player.ammo,24)
+  raid.advance(tickDuration,()=>({aim:true}))
+  run(b,frameTicks)
+  const next=sync()
+  assert.equal(next.events.filter(e=>e.type==='fire'&&e.previewed).length,1)
+  assert.equal(raid.player.ammo,23)
+  assert.equal(raid.advance(tickDuration,()=>({fire:true})),undefined)
+  assert.equal(raid.trigger,null)
+})
+
+test('队友开镜、探头和跨过正南的转头按时间平滑补画，停包时停在最后位置',()=>{
+  const b=battle(),[a,c]=b.seats
+  Object.assign(c.raid.player,{yaw:Math.PI-.09,pitch:0})
+  const {raid,sync}=connectRaid(b,a)
+  const ally=raid.teammates[0],x=ally.x
+  b.tick+=frameTicks
+  Object.assign(c.raid.player,{aim:1,lean:-.9,pitch:.36,yaw:-Math.PI+.09,x:x+.3})
+  sync()
+  for(let n=1;n<=6;n++){
+    raid.interpolate(tickDuration/2)
+    assert.ok(Math.abs(ally.yaw-(Math.PI-.09+.03*n))<1e-8)
+    assert.ok(Math.abs(ally.aim-n/6)<1e-8)
+    assert.ok(Math.abs(ally.lean+.15*n)<1e-8)
+    assert.ok(Math.abs(ally.pitch-.06*n)<1e-8)
+    assert.ok(Math.abs(ally.x-x-.05*n)<1e-8)
+  }
+  raid.interpolate(.8)
+  assert.ok(Math.abs(ally.x-x-.3)<1e-8)
+})
+
+test('离场后才能观战，镜头与队友同步，狙击镜变倍、拉栓、换手枪、挥刀均走第一人称',()=>{
+  const b=battle(0,3),[a,c,d]=b.seats,r=c.raid
+  r.primary=kits[2]
+  r.player.ammo=10
+  const {raid,sync}=connectRaid(b,a)
+  battleAction(a,{type:'watch',id:1},b.seats)
+  assert.equal(sync().watch,undefined)
+  a.raid.finish('down')
+  run(b,3)
+  sync()
+  a.reported=true
+  for(const id of [0,'1',4,null]){
+    battleAction(a,{type:'watch',id},b.seats)
+    assert.equal(sync().watch,undefined)
+  }
+  raid.watchNext()
+  Object.assign(r.player,{yaw:.42,pitch:-.22,aim:1,aiming:true,lean:-.81,zoom:2})
+  const first=sync()
+  assert.equal(first.self,undefined)
+  const view=raid.watching
+  assert.equal(view.kit,kits[2])
+  assert.equal(view.magnification,8)
+  assert.deepEqual(cameraMotion(view).sample(1,.016,true,72),cameraMotion(r).sample(1,.016,true,72))
+  r.fire()
+  b.collect()
+  const shot=sync()
+  assert.equal(shot.events.filter(e=>e.type==='fire'&&e.watchId===1).length,1)
+  assert.ok(!shot.events.some(e=>e.type==='allyFire'))
+  assert.ok(d.events.some(e=>e.type==='allyFire'&&e.by===1))
+  assert.equal(view.action.type,'bolt')
+  assert.equal(view.player.ammo,9)
+  r.switchWeapon(2)
+  sync()
+  assert.equal(view.switching.prev,kits[2])
+  assert.equal(view.kit,pistol)
+  assert.equal(view.grade,null)
+  r.updateWeapon(.4,{})
+  r.switchWeapon(3)
+  r.updateWeapon(.4,{})
+  r.fire()
+  sync()
+  assert.equal(view.slot,3)
+  assert.deepEqual(view.swing,r.swing)
+  assert.equal(raid.result,'down')
+  assert.equal(raid.slot,1)
+  raid.stopWatching()
+  assert.equal(raid.watching,null)
+  assert.equal(sync().watch,undefined)
+})
+
+test('观战时背包、逐格探索和物品移动只读同步，切换队友不会串包或泄露未搜索物资',()=>{
+  const b=battle(0,3),[a,c,d]=b.seats
+  a.raid.secure=[1]
+  a.raid.finish('win')
+  run(b,3)
+  const {raid,sync}=connectRaid(b,a)
+  c.raid.bag=[2]
+  d.raid.bag=[4]
+  move(c,{browsing:true,bag:true})
+  raid.watchNext()
+  const start=sync()
+  assert.deepEqual(start.watch.cargo.bag.list,[2])
+  const view=raid.watching
+  assert.equal(view.panel,'bag')
+  assert.doesNotMatch(inventoryPanel(view,false),/data-(action|cargo|zone|equip|from)|<button/)
+  assert.equal(sync().watch.cargo,undefined)
+  move(c,{browsing:true})
+  sync()
+  assert.equal(view.panel,null)
+  const cache=c.raid.caches[0]
+  Object.assign(cache,{opened:true,items:[3],pending:[10],scan:0})
+  c.raid.reveal(cache)
+  b.collect()
+  const next=sync()
+  assert.equal(view.panel,'loot')
+  assert.deepEqual(next.watch.cargo.loot.list,[3])
+  assert.equal(next.watch.cargo.loot.layout.length,2)
+  assert.ok(next.events.every(e=>!e.cache))
+  assert.deepEqual(view.opened.pending,[null])
+  const panel=inventoryPanel(view,true)
+  assert.match(panel,/搜索中/)
+  assert.doesNotMatch(panel,/data-(action|cargo|zone|equip|from)|<button/)
+  assert.deepEqual(cargoGrid(view,'loot').layout,cargoGrid(c.raid,'loot').layout)
+  const take={type:'move',from:'loot',to:'secure',index:0,id:3,version:0}
+  battleAction(a,take,b.seats)
+  battleAction(a,{type:'all',version:0},b.seats)
+  assert.deepEqual(cache.items,[3])
+  assert.deepEqual(a.raid.secure,[1])
+  battleAction(c,take,b.seats)
+  sync()
+  assert.deepEqual(view.secure,[3])
+  assert.deepEqual(view.opened.items,[])
+  c.raid.advanceSearch(6)
+  sync()
+  assert.deepEqual(view.opened.items,[10])
+  assert.equal(view.searchDuration,0)
+  const late=copy(snapshot(b.world(),a))
+  raid.watchNext()
+  raid.receive(late)
+  assert.equal(raid.watching,null)
+  sync()
+  assert.deepEqual(raid.watching.bag,[4])
+  assert.equal(raid.watching.panel,null)
+  assert.deepEqual(raid.secure,[1])
+  assert.equal(raid.result,'win')
+  d.raid.finish('down')
+  run(b,3)
+  assert.equal(sync().watch,undefined)
+  raid.watchNext()
+  sync()
+  assert.equal(raid.watching.panel,'loot')
+  assert.deepEqual(raid.watching.secure,[3])
+})
 
 test('两张地图的普通、重装哨兵和督军按出发人数增加血量，整队只计算一次',()=>{
   for(const map of [0,1]){
@@ -169,6 +377,7 @@ test('四人共享地图和怪物，位置、弹匣、战利品各自独立，�
   const client=new TeamRaid(newProfile(),seats[2].member.link.get('begin'),{id:2,...channel()})
   client.receive(seats[2].member.link.get('frame'))
   client.advance(tickDuration,()=>({}))
+  client.interpolate(tickDuration)
   assert.equal(client.teammates.length,3)
   assert.ok(client.teammates[1].z<77)
 })

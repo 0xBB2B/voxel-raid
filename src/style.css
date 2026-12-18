@@ -1090,9 +1090,27 @@ body.turning #lobby,body.turning #overlay{opacity:0}
 #fireteam span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #fireteam strong{margin-left:auto;color:var(--ally);flex-shrink:0}
 #fireteam i{height:2px;background:var(--ally);position:absolute;bottom:0;left:0}
-body[data-screen=watch] #overlay{place-items:end center;background:none;backdrop-filter:none}
-.watch-bar{margin-bottom:4vh;padding:.69em 1em;background:#0d1f2bf0;display:flex;align-items:center;gap:.8em;max-width:98vw;flex-wrap:wrap;justify-content:center;border:var(--thin)}
-.watch-bar strong{color:var(--mint)}
+body[data-screen=watch] #overlay{grid-template-rows:minmax(0,1fr) auto;gap:.65em;padding:1.6vh 0 max(2vh,env(safe-area-inset-bottom));backdrop-filter:none}
+body[data-screen=watch] #overlay:not(.live){background:none}
+body[data-screen=watch] #hud .slots,body[data-screen=watch] #hud kbd,body[data-screen=watch] #hud .prompt{display:none}
+#watch-panel{display:flex;max-height:100%;min-height:0}
+#watch-panel .panel{max-height:100%}
+#watch-panel .packed{cursor:help;touch-action:pan-y}
+.watch-bar{padding:.55em .7em .55em 1em;background:#0d1f2bf2;display:flex;align-items:center;gap:.6em;max-width:96vw;border:var(--thin);border-left:.22em solid var(--mint);box-shadow:0 .22em .65em #030e1866}
+.watch-bar>div{display:grid;gap:.18em;min-width:0;margin-right:.4em}
+.watch-bar small{color:var(--mint);font-weight:700;letter-spacing:.06em}
+.watch-bar strong{font-size:.94em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.watch-bar .btn{white-space:nowrap;font-size:.9em;padding:.5em .85em}
+@media(max-width:850px),(max-height:540px){
+  .watch-bar{font-size:clamp(10px,1.7vw,13px);padding:.36em .5em .36em .7em;gap:.4em}
+  body[data-screen=watch] #hud .vitals,body[data-screen=watch] #hud .weapon{bottom:5.8em}
+  body[data-screen=watch] #meds{display:none}
+}
+@media(pointer:coarse){
+  .watch-bar{font-size:clamp(12px,1.72vw,16px)}
+  .watch-bar .btn{font-size:1em;min-height:3.25em}
+  body[data-screen=watch] #hud .vitals,body[data-screen=watch] #hud .weapon{bottom:calc(68px + env(safe-area-inset-bottom))}
+}
 @media(max-aspect-ratio:4/5){
   .team-layout{grid-template-columns:1fr;gap:.93em}
   .team-maps{grid-template-columns:1fr 1fr}

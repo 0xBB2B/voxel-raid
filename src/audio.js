@@ -62,17 +62,20 @@ export class Sounds {
       case 'swing':sound(810,3800,.19,.22,'noise',.035);break
       case 'slash':sound(2100,142,.17,.3,'noise');sound(724,189,.13,.23,'triangle');break
       case 'step':sound(890,160,.133,.32*e.volume,'noise');sound(105,42,.108,.22*e.volume);break
+      case 'trigger':
       case 'fire':
-        if(e.kit===2){
-          sound(202,26,.38,.66,'triangle')
-          sound(1736,221,.27,.24)
-        }else if(e.kit===1)sound(928,112,.112,.25,'triangle')
-        else if(e.kit===3)sound(667,142,.19,.36,'triangle')
-        else {
-          sound(190,48,.16,.42,'triangle')
-          sound(510,77,.14,.16)
+        if(!e.previewed){
+          if(e.kit===2){
+            sound(202,26,.38,.66,'triangle')
+            sound(1736,221,.27,.24)
+          }else if(e.kit===1)sound(928,112,.112,.25,'triangle')
+          else if(e.kit===3)sound(667,142,.19,.36,'triangle')
+          else {
+            sound(190,48,.16,.42,'triangle')
+            sound(510,77,.14,.16)
+          }
+          sound(4900,275,.14,.31,'noise')
         }
-        sound(4900,275,.14,.31,'noise')
         if(e.hit&&!e.headshot)sound(1283,1195,.083,.18,'triangle',.062)
         if(e.kill) {
           sound(1800,67,.53,.6,'noise',.05)

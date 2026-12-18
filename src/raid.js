@@ -83,8 +83,11 @@ export class Raid {
   get timeLeft(){return Math.max(0,this.map.limit-this.elapsed)}
   get kit(){return this.slot===1?this.primary:this.slot===2?pistol:knife}
   get guns(){return [this.primary,this.sidearm&&pistol].filter(Boolean)}
-  get grade(){return this.kit===pistol?0:this.ammunition.grade}
-  get damage(){return this.kit===knife?knife.power:ammoDamage(this.kit.power,this.grade)}
+  get grade(){return this.slot===1?this.ammunition.grade:null}
+  get damage(){
+    if(this.kit===knife)return knife.power
+    return ammoDamage(this.kit.power,this.kit===pistol?2:this.grade)
+  }
   get reserve(){
     if(this.kit===knife)return 0
     return (this.kit===pistol?this.pistolRounds:ammoCount(this.ammunition))-this.player.ammo
@@ -224,10 +227,15 @@ export class Raid {
       this.action={type,label:'使用医疗包',duration:1.65,t:0}
     } else if(type==='reload'){
       if(this.kit===knife)return
-      grade??=this.kit===pistol?0:firstAmmo(this.pockets)?.id
-      if(!Number.isInteger(grade)||!this.loadSize(grade)||this.kit===pistol&&grade!==0)return
-      if(grade===this.grade&&p.ammo===this.loadSize(grade))return
-      this.action={type,grade,label:'装填'+ammoGrades[grade].name,duration:this.kit.reload,t:0}
+      if(this.kit===pistol){
+        if(grade!=null||p.ammo>=this.loadSize())return
+        this.action={type,label:'手枪换弹',duration:pistol.reload,t:0}
+      }else{
+        grade??=firstAmmo(this.pockets)?.id
+        if(!Number.isInteger(grade)||!this.loadSize(grade))return
+        if(grade===this.grade&&p.ammo===this.loadSize(grade))return
+        this.action={type,grade,label:'装填'+ammoGrades[grade].name,duration:this.kit.reload,t:0}
+      }
     } else if(type==='interact'){
       const cache=this.findInteraction()
       if(!cache)return this.say(this.powered?'靠近物资箱或哨兵残骸搜索':'请靠近物资或黄色电闸')
@@ -499,7 +507,7 @@ export class Raid {
     this.events.push({type,kit:this.kit.id,point,hit,headshot,kill:hit?.hp===0})
   }
   reloadEmpty(){
-    if(!this.startAction('reload'))this.say(this.kit===pistol?'手枪白弹已用完，可切换主武器或短刀':'主武器缺弹，可切换手枪或短刀')
+    if(!this.startAction('reload'))this.say(this.kit===pistol?'手枪弹药已用完，可切换主武器或短刀':'主武器缺弹，可切换手枪或短刀')
   }
   remember(e,target,seconds){
     if(e.alert<=0){

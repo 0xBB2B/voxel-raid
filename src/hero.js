@@ -310,7 +310,7 @@ export function pulseModel(parent,kit=0,held=false) {
   return b.mesh(parent)
 }
 
-export function operator(parent) {
+export function operator(parent,combat=false) {
   const obj = group(parent)
   obj.scale.setScalar(.056)
   const legs=[boot(obj,-1),boot(obj,1)]
@@ -327,7 +327,7 @@ export function operator(parent) {
   const accents={helmet:trim.mesh(head),vest:plates.mesh(upper)}
   for(const mesh of Object.values(accents))mesh.material=mesh.material.clone()
   const hands=group(upper)
-  arms(hands)
+  if(!combat)arms(hands)
   const device=group(hands,-1.29,18.22,9.42)
   device.rotation.set(.065,.207,.295,'YXZ')
   const devices=kits.map(k=>pulseModel(device,k.id))
@@ -340,9 +340,9 @@ export function operator(parent) {
     fist.box(-9.26+j*.91,-1.97,2.91,.75,1.18,.28,0x555942)
   }
   const glove=fist.mesh(device)
-  return {obj,legs,upper,head,hands, equip(id,gear){
+  return {obj,legs,upper,head,hands,device, equip(id,gear){
     devices.forEach((model,i)=>{model.visible=i===id})
-    glove.visible=id>=0
+    glove.visible=!combat&&id>=0
     if(id===pistol.id)glove.position.set(15.45,-2.54,0)
     else glove.position.set(0,0,0)
     for(const [slot,mesh] of Object.entries(accents)){

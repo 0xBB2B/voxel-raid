@@ -106,7 +106,9 @@ function game(){
     const content={
       coop:()=>connectPanel(link), team:()=>roomPanel(link,profile), invite:()=>invitePanel(link),
       waiting:()=>waitingPanel(link),teamExit:leavePanel,
-      watch:()=>'<div class="watch-bar"><strong id="watch-name"></strong>'+panels.btn('team-watch','下一位')+panels.btn('back','返回结算')+'</div>',
+      watch:()=>`<div id="watch-panel"></div><div class="watch-bar">
+        <div><small id="watch-state">同步视角中</small><strong id="watch-name"></strong></div>
+        ${panels.btn('team-watch','下一位')+panels.btn('back','返回结算')}</div>`,
       stats:()=>panels.records(profile), help:()=>panels.guide(touch),
       settings:()=>panels.settings(profile,touch), maps:()=>panels.selectMap(profile),
       pause:()=>panels.pause(raid,link), stash:()=>panels.stash(profile,selection),
@@ -149,12 +151,13 @@ function game(){
       const el=$(selector)
       if(el.textContent!==String(value))el.textContent=value
     }
+    const r=raid.watching||raid
     const danger=!hud.refs['blast-alert'].hidden
-    const hurt=raid.underFire>0
-    const evacuating=raid.extracting?'撤离 '+Math.max(0,extractTime-raid.extract).toFixed(1)+' 秒':'行动中'
-    set('#live-state',danger?(raid.boss?.cast?.name||'炮击预警'):hurt?'正在受击':evacuating)
-    set('#live-hp',raid.player.health)
-    if(screen!=='loot')set('#live-time',clockText(raid.timeLeft))
+    const hurt=r.underFire>0
+    const evacuating=r.extracting?'撤离 '+Math.max(0,extractTime-r.extract).toFixed(1)+' 秒':'行动中'
+    set('#live-state',danger?(r.boss?.cast?.name||'炮击预警'):hurt?'正在受击':evacuating)
+    set('#live-hp',r.player.health)
+    if($('#live-time'))set('#live-time',clockText(r.timeLeft))
     overlay.classList.toggle('danger',danger||hurt)
   }
   function setScreen(name){
@@ -204,7 +207,7 @@ function game(){
     if(screen==='result'||screen==='home')return
     if(screen==='team')return teamAction('team-leave')
     if(screen==='waiting')return teamAction('team-leave')
-    if(screen==='watch')raid.follow=null
+    if(screen==='watch')raid.stopWatching()
     if(screen==='invite')link.cancelDirect()
     if(screen==='coop')link.leave()
     if(screen==='loot'){
@@ -317,9 +320,52 @@ function game(){
     }
     if(verb==='map')return link.send('team',{type:'map',map:Number(id)})
     if(verb==='start')return link.send('team',{type:'start'})
-    if(verb==='watch'){
-      raid.watchNext()
-      if(raid.follow&&screen!=='watch')open('watch')
+    if(verb==='watch')watchNext()
+  }
+  function watchNext(){
+    const previous=raid.follow
+    raid.watchNext()
+    if(!raid.follow)return back()
+    if(previous===raid.follow)return
+    if(screen!=='watch')open('watch')
+    else setScreen('watch')
+    $('#watch-name').textContent=raid.follow.name
+    $('.watch-bar [data-action="team-watch"]').disabled=raid.alive.length<2
+  }
+  function watchFrame(packet){
+    const r=raid.watching
+    if(!r||packet.watch?.id!==raid.follow.id)return
+    if(hud.raid!==r){
+      hud=new HUD(hudEl,r,false,reducedMotion)
+      hudEl.hidden=false
+    }
+    const panel=$('#watch-panel')
+    const gear=r.panel==='bag'?JSON.stringify([r.slot,r.player.gear,r.pockets,r.pistolRounds]):''
+    if(r.panel!==r.lastPanel||r.panel&&(packet.watch.cargo||gear!==r.lastGear)){
+      const scroll=panel.querySelector('.panel-body')?.scrollTop
+      const lootScroll=panel.querySelector('.cargo-loot .pack-grid')?.scrollTop
+      tips.reset()
+      panel.innerHTML=r.panel?panels.inventoryPanel(r,r.panel==='loot'):''
+      if(r.panel&&r.lastPanel===r.panel){
+        panel.firstElementChild.style.animation='none'
+        if(scroll)panel.querySelector('.panel-body').scrollTop=scroll
+        if(lootScroll)panel.querySelector('.cargo-loot .pack-grid').scrollTop=lootScroll
+      }
+      tips.refresh()
+      r.lastPanel=r.panel
+      r.lastGear=gear
+      overlay.classList.toggle('live',!!r.panel)
+      if(!r.panel)overlay.classList.remove('danger')
+      $('#watch-state').textContent=r.panel==='loot'?'观战 · 搜索物资':r.panel?'观战 · 整理背包':'第一人称观战'
+    }
+    const label=raid.watchLabel
+    if($('#watch-name').textContent!==label)$('#watch-name').textContent=label
+    $('.watch-bar [data-action="team-watch"]').disabled=raid.alive.length<2
+    for(const e of packet.events){
+      if(e.watchId!==undefined&&e.watchId!==raid.follow.id)continue
+      sounds.play(e)
+      view.event(e)
+      hud.event(e)
     }
   }
   function receiveTeam(type,data){
@@ -389,12 +435,9 @@ function game(){
         stack=[]
         return setScreen('result')
       }
-      if(screen==='watch'&&r.follow?.result){
-        r.watchNext()
-        if(!r.follow)return back()
-      }
+      if(screen==='watch'&&r.follow?.result)return watchNext()
       if(screen==='result'&&alive!==r.alive.length)renderPanel()
-      if(screen==='watch')for(const e of packet.events)if(['allyFire','impact','explosion'].includes(e.type))view.event(e)
+      if(screen==='watch')watchFrame(packet)
       return
     }
     if(r.opened&&screen==='play')open('loot')
@@ -702,10 +745,15 @@ function game(){
         accumulator+=elapsed
         while(accumulator>=dt){
           view.capture()
-          raid.advance(dt,t=>screen==='play'?input.consume(t):{browsing:true})
+          const trigger=raid.advance(dt,t=>screen==='play'?input.consume(t):{browsing:true,bag:screen==='bag'})
+          if(trigger){
+            sounds.play(trigger)
+            view.event(trigger)
+          }
           accumulator-=dt
         }
-        if(screen==='watch')$('#watch-name').textContent='观战　'+raid.watchLabel
+        raid.interpolate(elapsed)
+        if(screen==='watch'&&!raid.watching)return
       }else if(running()){
         if(screen==='play')input.flushMouse(elapsed)
         accumulator+=elapsed
@@ -721,8 +769,8 @@ function game(){
       }
       if(!running())view.capture()
       view.update(elapsed,profile.steadyCamera,accumulator/dt)
-      if(screen!=='watch')hud.update(view.camera,profile.hints,view.aim)
-      if(browsing())updatePanelStatus()
+      hud.update(view.camera,screen!=='watch'&&profile.hints,view.aim)
+      if(browsing()||raid.watching?.panel)updatePanelStatus()
       view.draw(renderer)
     } else {
       const opening=openingAt===null?0:Math.max(0,(now-openingAt)/450)

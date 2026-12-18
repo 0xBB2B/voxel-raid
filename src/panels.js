@@ -21,7 +21,7 @@ export const panel=(title,symbol,main,foot='',cls='',close=true,status='')=>`
     <div class="panel-body">${main}</div>
     ${foot?`<footer>${foot}</footer>`:''}
   </section>`
-const livePanel=(title,symbol,main,foot,cls)=>panel(title,symbol,main,foot,cls,true,`
+const livePanel=(title,symbol,main,foot,cls,close=true)=>panel(title,symbol,main,foot,cls,close,`
   <div class="live-status">
     <b id="live-state"></b>
     <span title="生命值">${icon('med')}<b id="live-hp"></b></span>
@@ -42,7 +42,8 @@ export function guide(touch){
     <div class="steps">${steps.map(([i,t,s],j)=>`<div><h3>${icon(i)} 0${j+1}　${t}</h3><p>${s}</p></div>`).join('')}</div>
     ${touch?'<p>左侧摇杆移动，推到底冲刺。点右下角切换武器，轻点画面开火或挥刀，长按连续攻击，滑动转向。点「开镜」切换瞄准，使用狙击镜时点倍率切换。按住左右探头键可以侧身。靠近电闸后点「拉闸」。</p>':`
       <div class="key-list">${keys.map(([k,t])=>`<div>${keycap(k)}<span>${t}</span></div>`).join('')}</div>`}
-    <p>大厅点「好友组队」可与 1 至 3 名好友合作。房主选图，全员准备后出发。联机时菜单不会暂停，队友互不伤害。一人拉闸，全队通电。各自撤离后可以观战，房主离开会结束房间。</p>
+    <p>大厅点「好友组队」可与 1 至 3 名好友合作。房主选图，全员准备后出发。联机时菜单不会暂停，队友互不伤害。一人拉闸，全队通电。局域网房主离开会结束房间。</p>
+    <p>离场后点「观战队友」跟随第一人称视角。队友打开背包或搜索物资时，可同步查看物品，无法替队友操作。点「下一位」切换队友，按 Esc 返回结算。</p>
     <p>宝箱和哨兵每局随机布置。困难模式的二层供电室可能有熔炉督军。横移躲开锁定连射，离开红圈避开三联轰炸和冲锋震地。击败后搜索战利箱。金弹放进背包后，关箱打开背包即可装入口袋，也能整盒带出。</p>
     <p>普通哨兵开火后很快就会命中。重装哨兵会标出炮弹落点，看到警报请离开红圈。炮弹撞到障碍会提前爆炸，墙和楼板能挡住爆炸伤害。</p>
     <p>${touch?'长按物品':'鼠标移到物品上'}可查看名称和价值。搜物资、整理背包和查看地图时，行动仍在继续，哨兵也会攻击。关箱会保留搜索进度，已发现的物品可以先拿走。</p>
@@ -50,7 +51,7 @@ export function guide(touch){
     <p>在补给商店的「弹药补给」免费领白弹或购买其他等级的子弹。进仓库拖到人物口袋，每格最多放 120 发同级弹药或 6 个医疗包。主武器最多带 ${ammoLimit} 发。主武器从左到右用弹，跳过空格和药包。出发前可拖动口袋里的弹药调整顺序。</p>
     <p>医疗包需在补给商店购买并放入口袋，使用后回复 ${medkit.heal} 点生命。</p>
     <p>把物品拖到 2×2 安全箱里即可保护物资。拖动时完整框住已搜出的物品即可互换，框内可以有空格。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
-    <p>可在补给商店免费领取星火手枪，或在行动中切到手枪位领取。手枪每局自带 ${pistol.rounds} 发独立白弹。短刀可近距离挥砍。生命值降至 ${lowHealth} 或以下时，屏幕边缘会泛红，并响起心跳声。</p>
+    <p>可在补给商店免费领取星火手枪，或在行动中切到手枪位领取。手枪每局自带 ${pistol.rounds} 发独立弹药。短刀可近距离挥砍。生命值降至 ${lowHealth} 或以下时，屏幕边缘会泛红，并响起心跳声。</p>
     <p>在困难模式首次拾取红色物资后，关闭面板即可检视。带出后可在仓库单件出售，收藏室会保留展示。</p>
     <p>成功撤离后，物资会存入仓库。搜过 3 个箱子可额外获得 800 行动币，击毁 2 个哨兵可再得 600。这两项委托均可选。</p>
   `,btn('back','知道了','gold-btn'),'wide')
@@ -88,7 +89,7 @@ function itemCard(id,index,action='',place=null){
   const attr=action?`data-action="${action}-${index}"`:''
   const tag=action?'button':'div'
   return `<${tag} ${attr} class="item ${place?'packed':''}" ${itemTip(item.name,item.price)}
-    ${place?`data-cargo="${index}" draggable="false"`:''}
+    ${place&&action?`data-cargo="${index}" draggable="false"`:''}
     ${action==='store'&&id===goldRounds?'data-equip="pack-rounds"':''}
     style="--tier:${color};${place?gridStyle(place):''}" aria-label="${hint} ${rarity}色 · ${item.name} · 价值 ${item.price}">
     ${itemArt(item.art)}
@@ -135,7 +136,7 @@ export function loadout(p){
     <div class="operator-stage"><span>${icon('turn')} 拖动旋转角色</span></div>
     <section class="equipped-slots">
       ${slot(1,'主武器',primary,primary?'弹匣 '+primary.charge+' 发':'选择武器','stash',!!primary)}
-      ${slot(2,'副武器',pistol,side?'白弹 · '+pistol.rounds+' 发':'免费领取',side?'stash':'claim-'+pistol.id,side)}
+      ${slot(2,'副武器',pistol,side?'自带 '+pistol.rounds+' 发':'免费领取',side?'stash':'claim-'+pistol.id,side)}
       ${slot(3,'近战武器',knife,p.blade?'近战 · '+knife.range+' 米':'免费领取',p.blade?'stash':'claim-'+knife.id,p.blade)}
     </section>
     <footer>${btn('armory',icon('vest')+'补给商店')}${btn('stash',icon('box')+'仓库')}
@@ -156,7 +157,7 @@ function weaponShop(p){
     const available=free||k.price<=p.money
     const count=p.reserve.filter(s=>s.type==='gun'&&s.id===k.id).length
     const text=active?icon('check')+'已装备':free?(count?'从仓库装备':'免费领取'):available?'购买入库 '+cash(k.price):'还差 '+cash(k.price-p.money)
-    const info=fixed?'距离 '+k.range+' 米':k===pistol?'独立白弹 '+pistol.rounds+' 发':
+    const info=fixed?'距离 '+k.range+' 米':k===pistol?'独立弹药 '+pistol.rounds+' 发':
       '弹匣 '+k.charge+' 发 · 库存 '+count
     return `<button class="kit ${active?'equipped':''}" data-action="${free?'claim':'gun'}-${k.id}" style="--kit:${k.color||'#82f9d6'}" ${active||!available?'disabled':''}
       ${itemTip(k.name,k.price)} aria-label="${k.name} ${info} ${k.price||0} 行动币">
@@ -225,7 +226,7 @@ function ammoShop(p,quantity){
     <h3><span>主武器随身弹药　${ammoCount(ammo)} 发</span><small>口袋 ${p.pockets.filter(Boolean).length} / ${p.pockets.length}</small></h3>
     <div class="amounts"><b>购买数量</b><div class="choice">${choices}</div></div>
     ${rows}
-    <p>每格最多 ${ammoStack} 发同级弹药。手枪每局自带 ${pistol.rounds} 发白弹，独立计算。</p>
+    <p>每格最多 ${ammoStack} 发同级弹药。手枪每局自带 ${pistol.rounds} 发，独立计算。</p>
   `,'购买后放入仓库，拖到口袋才能带入战局。','ammo-shop')
 }
 
@@ -261,7 +262,7 @@ function describe(s){
   if(type==='gun'){
     const k=weapons[id]
     return {art:weaponArt(k),name:k.name,color:k.color||'#82f9d6',tag:'',
-      info:k===knife?'近战 · '+knife.range+' 米':k===pistol?'独立白弹 '+pistol.rounds+' 发':'弹匣 '+k.charge+' 发 · 射程 '+k.range+' 米'}
+      info:k===knife?'近战 · '+knife.range+' 米':k===pistol?'独立弹药 '+pistol.rounds+' 发':'弹匣 '+k.charge+' 发 · 射程 '+k.range+' 米'}
   }
   if(type==='gear')return {name:gradeName(level)+armor[id].name,art:gearArt(id,level),color:tiers[level-1][1],
     tag:hp+' / '+armor[id].durability[level],info:'耐久 '+hp+' / '+armor[id].durability[level]+' · 减伤 '+protection[level]+'%'}
@@ -368,13 +369,13 @@ function container(r,zone,action,title,symbol,capacity){
   const slots=Array.from({length:cols*rows},(_,i)=>
     `<div class="slot" style="grid-column:${i%cols+1};grid-row:${Math.floor(i/cols)+1}"></div>`)
   const cards=layout.map((place,i)=>{
-    if(i<list.length)return itemCard(list[i],i,action,place)
+    if(i<list.length)return itemCard(list[i],i,r.spectator?'':action,place)
     const scanning=i===list.length
     return `<div class="unknown ${scanning?'scanning':''}" style="${gridStyle(place)}">
       ${scanning?icon('search'):'<strong>?</strong>'}
       <span>${scanning?'搜索中':'待搜索'}</span></div>`
   })
-  return `<section class="cargo cargo-${zone}" data-zone="${zone}">
+  return `<section class="cargo cargo-${zone}" ${r.spectator?'':`data-zone="${zone}"`}>
     <h3><span>${icon(symbol)}${title}</span><small>${capacity}</small></h3>
     <div class="pack-grid" style="--cols:${cols}">${slots.join('')}${cards.join('')}</div>
     <div class="cargo-value">${zone==='secure'?'<span>死亡保留</span>':''}${cash(worth(list))}</div>
@@ -399,7 +400,7 @@ function carriedGear(r){
     <div class="gear-status">${gear}</div>
     <h3 class="primary-ammo"><span>主弹 · ${ammoCount(r.ammunition)} 发</span><small>从左到右${first<0?'':' · 第 '+(first+1)+' 格'}</small></h3>
     <div class="raid-pockets">${pocketRow(r.pockets,null,'raid')}</div>
-    <div class="side-ammo">手枪 · 独立白弹 <b>${r.sidearm?r.pistolRounds+' / '+pistol.rounds:'切换时免费领取'}</b></div>
+    <div class="side-ammo">手枪 · 独立弹药 <b>${r.sidearm?r.pistolRounds+' / '+pistol.rounds:'切换时免费领取'}</b></div>
   </section>`
 }
 
@@ -416,10 +417,10 @@ export function inventoryPanel(r,loot){
       ${left}
       <div class="cargo-carried">${bag}${safe}</div>
     </div>`,
-    `${!loot&&r.bag.includes(goldRounds)?btn('pack-rounds','金弹装入口袋'):'<span class="cargo-tip">含空格也可互换，拖出容器丢弃</span>'}
+    r.spectator?'':`${!loot&&r.bag.includes(goldRounds)?btn('pack-rounds','金弹装入口袋'):'<span class="cargo-tip">含空格也可互换，拖出容器丢弃</span>'}
      ${btn('back','关闭 '+keycap('Esc'),loot?'':'gold-btn')}
      ${loot?btn('all',label+' '+keycap('F'),'gold-btn',searching&&!c.items.length):''}`,
-    loot?'inventory-panel loot':'inventory-panel')
+    loot?'inventory-panel loot':'inventory-panel',!r.spectator)
 }
 export function records(p) {
   const s=p.stats,lv=Math.floor(p.xp/500)
@@ -485,7 +486,7 @@ export function resultPanel(r,entry,profile){
     <h3>${win?'背包带出':'背包掉落'}　${r.bag.length} 件 ${cash(worth(r.bag))}</h3>
     ${r.bag.length?inventory(r.bag):'<p>行动背包为空。</p>'}
     <p>${win?'委托奖励　+'+cash(bonus)+'　可在仓库出售战利品。':'仓库物品、行动币和永久升级均已保留。'}</p>
-    ${!win&&canClaimPistol(profile)?`<p class="positive">可免费领取${pistol.name}，每局自带 ${pistol.rounds} 发独立白弹。</p>`:''}
+    ${!win&&canClaimPistol(profile)?`<p class="positive">可免费领取${pistol.name}，每局自带 ${pistol.rounds} 发独立弹药。</p>`:''}
   `,r.online?btn('team-leave','返回单机')+btn('team-room','返回队伍','gold-btn')+
     (r.alive.length?btn('team-watch','观战队友','picked'):''):
     btn('home','返回大厅')+btn('retry',startLabel(profile,'再次行动'),'gold-btn'),'wide result',false)

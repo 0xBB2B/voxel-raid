@@ -41,12 +41,12 @@ const markup=(r,touch)=>`
     `<button id="slot-${i+1}" data-control="slot${i+1}" ${!i&&!r.primary||i===2&&!r.blade?'disabled':''}>${keycap(i+1)}${label}</button>`).join('')}</nav>
   <div class="weapon"><div><span id="held-name"></span> <b id="held-range"></b></div>
     <div class="ammo-readout" id="rounds"><small id="grade"></small><strong id="ammo"></strong><span id="reserve" title="备用弹"></span>${keycap('R')}</div>
-    <div id="melee" hidden>${icon('knife')}${touch?'点按挥刀':'左键挥刀'}</div>
+    <div id="melee" hidden>${icon('knife')}${r.spectator?'近战':touch?'点按挥刀':'左键挥刀'}</div>
     <div class="charge"><i id="power"></i></div>
   </div>
   <div class="tip" id="hint"></div>
   <div id="inspect-label" hidden>首次检视<b id="inspect-name"></b></div>
-  <div id="scope-readout" hidden><strong id="magnification"></strong>${touch?'':'滚轮 / Z 变倍'}</div>
+  <div id="scope-readout" hidden><strong id="magnification"></strong>${touch||r.spectator?'':'滚轮 / Z 变倍'}</div>
   <div class="prompt" id="prompt" hidden></div>
   <div id="action" hidden><b></b>${bar('progress')}</div>
   <div id="evac" hidden><b></b>${bar('evac-progress')}</div>
@@ -322,10 +322,10 @@ export class HUD {
     const grade=ammoGrades[r.grade],reserve=r.reserve
     set('ammo',String(p.ammo).padStart(2,'0'))
     set('reserve','/ '+reserve)
-    set('grade',p.ammo||reserve?grade.name:'无弹')
+    set('grade',p.ammo||reserve?grade?.name||'自带':'无弹')
     if(this.grade!==grade){
       this.grade=grade
-      el.grade.parentElement.style.setProperty('--tier',grade.color)
+      el.grade.parentElement.style.setProperty('--tier',grade?.color||'var(--mint)')
     }
     set('remaining',clockText(r.timeLeft))
     set('count-crates',Math.min(r.searched,3)+' / 3')

@@ -4,7 +4,7 @@ import { warden } from './warden.js'
 import { cameraMotion } from './camera.js'
 import { teamColors } from './protocol.js'
 import { operator, pulseModel } from './hero.js'
-import { knife, pistol } from './progress.js'
+import { kits, knife, pistol } from './progress.js'
 import { buildEnvironment } from './environment.js'
 import { crate } from './scenery.js'
 import { blastRadius, emptyCache, inspectionTime } from './raid.js'
@@ -401,26 +401,69 @@ function effects(scene) {
   }
 }
 
+// 肩、肘和握把都在上身的局部坐标中，举枪和探头时手臂跟着握把走。
+function combatArm(upper,side,color){
+  const shoulder=new T.Vector3(side*8.6,24.2,0)
+  const elbow=new T.Vector3(),grip=new T.Vector3(),direction=new T.Vector3()
+  const axis=new T.Vector3(0,0,1)
+  const sleeve=new Blocks(),cuff=new Blocks()
+  sleeve.box(0,0,4.8,5.9,6.7,10.7,0x616944)
+  sleeve.box(0,0,3.5,6.25,7.05,2.2,color,-1)
+  sleeve.box(0,0,8.9,6.05,6.8,2.3,0x313a30)
+  cuff.box(0,0,4.5,4.8,5,10,0x535c3e)
+  cuff.box(0,0,7,5,5.16,2,0x263039)
+  cuff.box(0,0,9.5,4.2,4.35,3.1,0x151d25)
+  const arm=sleeve.mesh(upper),wrist=cuff.mesh(upper)
+  function join(mesh,a,b){
+    direction.subVectors(b,a)
+    mesh.position.copy(a)
+    mesh.scale.z=direction.length()*.1
+    mesh.quaternion.setFromUnitVectors(axis,direction.normalize())
+  }
+  return (hands,kit,aim)=>{
+    const blade=kit===knife.id,compact=kit===pistol.id
+    if(blade)grip.set(side<0?0:13,side<0?0:-2,side<0?9:4)
+    else if(compact)grip.set(side*.94,-5.4,side<0?6:8.1)
+    else grip.set(side*.7,-4.15,side<0?8:19)
+    grip.applyQuaternion(hands.quaternion).add(hands.position)
+    elbow.set(side*(10.2-aim),14.4+aim*4+(grip.y-17)*.36,Math.max(1,grip.z*.47))
+    join(arm,shoulder,elbow)
+    join(wrist,elbow,grip)
+  }
+}
+
 function teammate(scene,ally){
-  const {obj,legs,upper,head,hands,equip,animate}=operator(scene)
+  const {obj,legs,upper,head,hands,device,equip,animate}=operator(scene,true)
   const band=new Blocks()
   const color=Number.parseInt(teamColors[ally.id].slice(1),16)
-  for(const side of [-1,1])band.box(side*10.3,20.4,0,5.2,2.52,7.1,color,-1)
+  const arms=[-1,1].map(side=>combatArm(upper,side,color))
   band.box(0,19,-6.2,11,1.8,2.6,color,-1)
   band.mesh(upper)
+  device.position.set(0,0,12)
+  device.rotation.set(0,Math.PI/2,0)
   const blade=new Blocks()
-  blade.box(-6,17.8,11,1.1,8.4,1.7,0xd2e0e1)
-  blade.box(-6,17.1,11,1.24,.78,4,0x596270)
+  blade.box(0,5.6,9,1.1,7.3,1.7,0xd2e0e1)
+  blade.box(0,2,9,1.24,.78,4,0x596270)
+  blade.box(0,-.25,9,1.1,4,1.1,0x151d25)
   const steel=blade.mesh(hands)
-  let last,walk=ally.walk,motion=0
-  return (t,dt,follow,eye)=>{
+  const muzzle=group(hands)
+  const flash=glow(muzzle,0,0,0,11,0xffad37,.85)
+  const spark=new Blocks()
+  spark.box(0,0,1.25,1.4,1.4,3.4,0xffe499,-1.6)
+  spark.box(0,0,3.8,.62,.62,2.5,0xffb740,-1.4)
+  spark.mesh(muzzle,false,false)
+  muzzle.visible=false
+  let last,walk=ally.walk,motion=0,kick=0
+  function update(t,dt,follow,eye){
     obj.visible=!ally.result&&ally!==follow&&Math.hypot(eye.x-ally.x,eye.z-ally.z,eye.y-ally.y-1)>.71
-    if(!obj.visible)return
+    if(!obj.visible){kick=0;return}
     const key=ally.kit+'-'+ally.helmet+'-'+ally.vest
     if(key!==last){
       last=key
       equip(ally.kit,{helmet:{level:ally.helmet},vest:{level:ally.vest}})
       steel.visible=ally.kit===knife.id
+      muzzle.position.set(0,-.74,ally.kit===pistol.id?17.8:ally.kit===2?31:28.6)
+      flash.material.color.set(ally.kit===pistol.id?0x74ebff:0xffad37)
     }
     animate(t)
     obj.position.set(ally.x,ally.y,ally.z)
@@ -430,7 +473,18 @@ function teammate(scene,ally){
     upper.position.y-=crouch*12
     upper.position.x=-ally.lean*8
     upper.rotation.z+=ally.lean*.16
-    head.rotation.x=-ally.pitch*.72
+    const aim=ally.aim,phase=Math.sin((ally.phase||0)*Math.PI)
+    const reload=ally.motion==='reload'?phase:0,bolt=ally.motion==='bolt'?phase:0
+    const lower=ally.motion==='switch'||ally.motion==='heal'||ally.motion==='pull'?phase:0
+    const slash=ally.motion==='swing'?Math.sin(Math.pow(ally.phase,.63)*Math.PI):0
+    head.rotation.set(-ally.pitch*.72+.09*aim,.04-.12*aim,-.12*aim)
+    hands.position.set(steel.visible?-6:-3.9+2.5*aim,20.8+7.5*aim-3*lower-1.7*reload,4.6-1.4*kick+4*slash)
+    hands.rotation.set(-ally.pitch+.115*(1-aim)-.115*kick+.49*lower+.22*bolt-.27*reload-.47*slash,
+      .06*(1-aim)+.1*bolt+.82*slash,-.045*(1-aim)+.56*reload+.19*bolt-.74*slash,'YXZ')
+    for(const arm of arms)arm(hands,ally.kit,aim)
+    muzzle.visible=!steel.visible&&kick>.42
+    flash.material.opacity=kick
+    kick=ease(kick,0,17,dt)
     motion=ease(motion,Math.min(1,Math.abs(ally.walk-walk)/Math.max(.001,dt)*.14),15,dt)
     walk=ally.walk
     legs.forEach((leg,i)=>{
@@ -441,20 +495,26 @@ function teammate(scene,ally){
       leg.rotation.x=-stride*.27
     })
   }
+  return {id:ally.id,update,
+    fire(){kick=ally.kit===2?1.45:ally.kit===1?.78:1},
+    origin(){if(obj.visible&&muzzle.visible)return muzzle.getWorldPosition(new T.Vector3())}
+  }
 }
 
 export function createView(raid) {
-  const motion=cameraMotion(raid)
+  let source=raid,motion=cameraMotion(raid)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1,.055,230)
   const {sun,sky}=atmosphere(scene,{winter:raid.map.winter})
   sun.shadow.autoUpdate=false
   const environment=buildEnvironment(scene,raid.world)
-  const models=new Map([raid.primary,pistol,knife].filter(Boolean).map(kit=>[kit,handsView(kit)]))
+  const weapons=raid.online?[...kits,knife]:[raid.primary,pistol,knife].filter(Boolean)
+  const models=new Map(weapons.map(kit=>[kit,handsView(kit)]))
   let hands=models.get(raid.kit)
   const fx=effects(scene)
   let inspection
   const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite,e.boss):drone(scene))
   const allies=raid.teammates?.map(a=>teammate(scene,a))
+  const traces=[]
   const crates=[]
   let lastShadowX=Infinity,lastShadowZ=Infinity
   const rng=random(7471)
@@ -468,7 +528,7 @@ export function createView(raid) {
     snow=b.mesh(scene,false,false)
   }
   return {
-    scene,camera,sun,capture:motion.capture,
+    scene,camera,sun,capture(){motion.capture()},
     resize(w,h){
       camera.aspect=w/h
       for(const model of models.values()){
@@ -480,14 +540,24 @@ export function createView(raid) {
       lastShadowX=Infinity
     },
     event(e) {
-      if(e.type==='fire')models.get(raid.kit).fire()
+      if(e.type==='trigger'||e.type==='fire'&&!e.previewed)models.get(kits[e.kit])?.fire()
+      if(e.type==='allyFire'){
+        const shooter=allies?.find(a=>a.id===e.by)
+        shooter?.fire()
+        traces.push({shooter,event:e})
+        return
+      }
       fx.event(e,camera)
     },
     update(dt,steady,alpha){
-      const p=raid.follow||raid.player,t=raid.elapsed
+      const r=raid.watching||raid,p=r.player,t=raid.playTime??r.elapsed
+      if(source!==r){
+        source=r
+        motion=cameraMotion(r)
+        lastShadowX=Infinity
+      }
       const aspect=camera.aspect
-      const pose=motion.sample(alpha,dt,steady,aspect<.85?85:72)
-      if(raid.follow)Object.assign(pose,{x:p.x,y:p.y+p.eye,z:p.z,yaw:p.yaw,pitch:p.pitch,roll:0,fov:72})
+      const pose=motion.sample(r.spectator?1:alpha,dt,steady,aspect<.85?85:72)
       if(pose.fov!==camera.fov){camera.fov=pose.fov;camera.updateProjectionMatrix()}
       camera.position.set(pose.x,pose.y,pose.z)
       camera.rotation.set(pose.pitch,-pose.yaw,pose.roll,'YXZ')
@@ -499,33 +569,34 @@ export function createView(raid) {
         sun.shadow.needsUpdate=true
       }
       sky.position.copy(camera.position)
-      const pull=raid.action?.type==='pull'?raid.action.t/raid.action.duration:0
-      environment(t,p.yaw,raid.extracting,dt,raid.powered,pull)
+      const pull=r.action?.type==='pull'?r.action.t/r.action.duration:0
+      environment(t,p.yaw,r.extracting,dt,r.powered,pull)
       if(snow)snow.position.set(p.x+Math.sin(t*.7),-2-(t*1.61)%7,p.z)
       enemies.forEach((fn,i)=>fn(raid.enemies[i],t))
-      allies?.forEach(fn=>fn(t,dt,raid.follow,pose))
+      allies?.forEach(a=>a.update(t,dt,raid.follow,pose))
+      for(const {shooter,event} of traces)fx.event({...event,origin:shooter?.origin()||event.origin},camera)
+      traces.length=0
       while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
       crates.forEach(fn=>fn(t))
-      const change=raid.switching
+      const change=r.switching
       const progress=change?change.t/change.duration:1
       const lower=change?Math.sin(progress*Math.PI):0
-      hands=models.get(progress<.5?change.prev:raid.kit)
+      hands=models.get(progress<.5?change.prev:r.kit)
       hands.scene.position.y=-lower*.82
       hands.scene.rotation.z=-lower*.38
-      hands.update(pose,raid.action,dt,!steady,raid.swing)
+      hands.update(pose,r.action,dt,!steady,r.swing)
       this.aim=pose.aim
-      if(raid.inspection){
+      if(r.inspection){
         inspection??=createInspection()
-        inspection.update(raid.inspection.id,raid.inspection.elapsed/inspectionTime,aspect)
+        inspection.update(r.inspection.id,r.inspection.elapsed/inspectionTime,aspect)
       }
-      fx.tick(dt,raid)
+      fx.tick(dt,r)
     },
     draw(renderer){
       renderer.render(scene,camera)
-      if(raid.follow)return
       renderer.autoClear=false
       renderer.clearDepth()
-      const foreground=raid.inspection?inspection:hands
+      const foreground=source.inspection?inspection:hands
       renderer.render(foreground.scene,foreground.camera)
       renderer.autoClear=true
     },

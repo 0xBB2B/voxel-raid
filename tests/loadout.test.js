@@ -63,7 +63,7 @@ test('旧档已有武器保留，初始步枪只赠送一次，余额恰好够�
   assert.equal(ammoCount(carriedAmmo(saved)),0)
 })
 
-test('任意余额可免费领手枪，独立配发 96 发白弹，死亡后可再领',()=>{
+test('任意余额可免费领手枪，独立配发 96 发，死亡后可再领',()=>{
   for(const money of [0,999,1000,123456]){
     const p=newProfile()
     p.money=money
@@ -77,7 +77,7 @@ test('任意余额可免费领手枪，独立配发 96 发白弹，死亡后可�
       assert.deepEqual(carriedAmmo(p),emptyAmmo())
       const r=new Raid(reload(p),39)
       assert.equal(r.kit,pistol)
-      assert.deepEqual([r.grade,r.player.ammo,r.reserve,r.pistolRounds],[0,16,80,96])
+      assert.deepEqual([r.grade,r.player.ammo,r.reserve,r.pistolRounds],[null,16,80,96])
       assert.equal(r.switchWeapon(1),false)
       r.fire()
       assert.equal(r.pistolRounds,95)
@@ -137,7 +137,8 @@ test('手枪每匣 16 发，打完六匣后换枪和换弹都不能补充，主�
     if(r.pistolRounds<count)times.push(r.elapsed)
     if(times.length===1)assert.equal(r.startAction('reload',4),undefined)
     if(r.action){
-      assert.equal(r.action.grade,0)
+      assert.equal(r.action.grade,undefined)
+      assert.equal(r.action.label,'手枪换弹')
       assert.equal(r.player.ammo,0)
       assert.equal(r.reserve,96-times.length)
     }
@@ -147,7 +148,7 @@ test('手枪每匣 16 发，打完六匣后换枪和换弹都不能补充，主�
     const delay=times[i]-times[i-1]
     assert.ok(Math.abs(delay-(i%16?.28:pistol.reload))<1/60)
   }
-  assert.deepEqual([r.grade,r.pistolRounds,r.player.ammo,r.reserve],[0,0,0,0])
+  assert.deepEqual([r.grade,r.pistolRounds,r.player.ammo,r.reserve],[null,0,0,0])
   for(const slot of [1,3,2]){
     r.step(.01,{slot})
     r.updateWeapon(.4,{})

@@ -1,4 +1,4 @@
-import { callSign, canStart, loadout, protocol, reconnectSeconds, roomSize, tickDuration, ticket } from './protocol.js'
+import { callSign, canStart, frameTicks, loadout, protocol, reconnectSeconds, roomSize, tickDuration, ticket } from './protocol.js'
 import { readProfile } from './progress.js'
 import { maps } from './maps.js'
 import { acceptInput, Battle, battleAction, snapshot, stopInput } from './team-battle.js'
@@ -68,7 +68,7 @@ export class TeamHost {
     if(!data||typeof data!=='object')return
     if(this.active){
       if(type==='input')acceptInput(m.seat,data)
-      if(type==='action')battleAction(m.seat,data)
+      if(type==='action')battleAction(m.seat,data,this.battle.seats)
       return
     }
     if(type!=='team')return
@@ -114,21 +114,19 @@ export class TeamHost {
     while(this.active&&this.elapsed>=tickDuration){
       this.elapsed-=tickDuration
       this.battle.step()
-      if(this.battle.done||this.battle.tick%3===0)this.flush()
+      if(this.battle.done||this.battle.tick%frameTicks===0)this.flush()
     }
   }
   flush(){
     const world=this.battle.world()
-    let changed=false
+    const changed=this.battle.seats.some(s=>s.finished&&!s.reported)
     for(const s of this.battle.seats){
       const m=s.member
       if(s.finished&&!s.reported)this.onFinish?.(s,this.round)
-      if(m.online&&(!m.link.blocked||s.finished&&!s.reported))m.link.send('frame',snapshot(world,s))
+      // 结算页只更新离场情况，开始观战后恢复连续画面。
+      if(m.online&&(changed||!m.link.blocked&&(!s.reported||s.watch)))m.link.send('frame',snapshot(world,s))
       else s.events.length=0
-      if(s.finished&&!s.reported){
-        s.reported=true
-        changed=true
-      }
+      if(s.finished)s.reported=true
     }
     if(this.battle.done){
       this.active=false

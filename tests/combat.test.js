@@ -22,7 +22,7 @@ function draw(r,slot){
   assert.equal(r.switching,null)
 }
 
-test('主副武器保留各自弹匣，手枪只能装白弹，换弹中切刀不改余量或主弹等级',()=>{
+test('主副武器保留各自弹匣，手枪自带弹药，换弹中切刀不改余量或主弹等级',()=>{
   const p=newProfile()
   assert.ok(buyAmmo(p,3,42))
   const r=arena(p)
@@ -33,9 +33,9 @@ test('主副武器保留各自弹匣，手枪只能装白弹，换弹中切刀�
   draw(r,2)
   assert.equal(r.action,null)
   assert.equal(r.kit,pistol)
-  assert.equal(r.damage,ammoDamage(pistol.power,0))
+  assert.equal(r.damage,ammoDamage(pistol.power,2))
   r.fire()
-  for(let i=1;i<=4;i++)assert.equal(r.startAction('reload',i),undefined)
+  for(let i=0;i<=4;i++)assert.equal(r.startAction('reload',i),undefined)
   assert.ok(r.startAction('reload'))
   frames(r,9)
   draw(r,3)
@@ -44,10 +44,10 @@ test('主副武器保留各自弹匣，手枪只能装白弹，换弹中切刀�
   draw(r,1)
   assert.deepEqual([r.player.ammo,r.grade,r.reserve],main)
   draw(r,2)
-  assert.deepEqual([r.player.ammo,r.reserve,r.grade],[15,80,0])
+  assert.deepEqual([r.player.ammo,r.reserve,r.grade],[15,80,null])
   assert.ok(r.startAction('reload'))
   frames(r,75)
-  assert.deepEqual([r.player.ammo,r.reserve,r.grade],[16,79,0])
+  assert.deepEqual([r.player.ammo,r.reserve,r.grade],[16,79,null])
   assert.deepEqual(r.ammunition,stock)
 })
 

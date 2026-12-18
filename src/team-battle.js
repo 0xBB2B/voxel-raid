@@ -4,7 +4,7 @@ import { clamp, random, wrapAngle } from './util.js'
 import { ammoCount, carriedAmmo } from './ammo.js'
 import { items, pistol } from './progress.js'
 import { claim } from './warehouse.js'
-import { enemyFields, tickDuration, nonce } from './protocol.js'
+import { enemyChanges, enemyFields, tickDuration, nonce } from './protocol.js'
 
 const axis=n=>Number.isFinite(n)?clamp(n,-1,1):0
 const actions=['interact','heal','reload']
@@ -28,7 +28,8 @@ export function acceptInput(s,data){
     yaw:wrapAngle(data.yaw),pitch:clamp(data.pitch,-1.42,1.42),
     forward:axis(data.forward),right:axis(data.right),lean:axis(data.lean),
     sprint:data.sprint===true,crouch:data.crouch===true,aim:data.aim===true,
-    browsing:data.browsing===true,fire:data.fire===true,jump:old.jump||data.jump===true,
+    browsing:data.browsing===true,bag:data.browsing===true&&data.bag===true,
+    fire:data.fire===true,jump:old.jump||data.jump===true,
     action:actions.includes(data.action)?data.action:old.action,
     slot:[1,2,3].includes(data.slot)?data.slot:old.slot
   }
@@ -38,6 +39,7 @@ export function acceptInput(s,data){
 export function stopInput(s){
   s.input={}
   s.tap=false
+  s.watch=null
   s.raid.closeLoot()
 }
 function updatePlayer(s){
@@ -50,15 +52,23 @@ function updatePlayer(s){
     r.player.pitch=move.pitch
   }
   r.stepPlayer(tickDuration,{...move,fire:s.tap||move.fire})
+  s.held=s.ack===s.seq?s.held+1:1
   s.ack=s.seq
   s.tap=false
   move.jump=false
   move.action=null
   move.slot=0
 }
-export function battleAction(s,d){
+export function battleAction(s,d,seats=[]){
   const r=s.raid
-  if(!d||r.result)return
+  if(!d)return
+  if(r.result){
+    if(d.type==='watch'&&s.finished){
+      s.watch=seats.find(t=>t.member.id===d.id&&!t.raid.result)??null
+      s.watchCargo=null
+    }
+    return
+  }
   if(d.type==='abandon')return r.finish('abandon')
   if(d.type==='close')return r.closeLoot()
   if(d.type==='zoom'&&[-1,0,1].includes(d.step))return r.changeZoom(d.step)
@@ -92,7 +102,7 @@ function seat(member,seed,shared,teamSize){
   // 地图种子公开给客户端。掉落与散布使用独立随机源。
   raid.rand=random(nonce())
   raid.spreadRand=random(nonce())
-  return {member,raid,seq:0,ack:0,idle:0,input:{},tap:false,events:[],version:0,finished:false}
+  return {member,raid,seq:0,ack:0,held:0,idle:0,input:{},tap:false,events:[],version:0,finished:false,watch:null}
 }
 
 export class Battle {
@@ -138,15 +148,21 @@ export class Battle {
       const r=s.raid
       for(const e of r.events){
         // 只发特效所需字段，避免命中对象、未搜索物资和寻路信息泄露。
-        if(e.type==='fire'||e.type==='slash'){
-          s.events.push({...e,hit:e.hit?{boss:!!e.hit.boss,elite:!!e.hit.elite}:null})
-          if(e.type==='fire')for(const other of this.seats){
-            if(other!==s)other.events.push({type:'allyFire',by:s.member.id,origin:r.eye,point:e.point,kit:e.kit})
-          }
-        }else if(publicEffects.has(e.type)){
+        if(publicEffects.has(e.type)){
           for(const other of this.seats)other.events.push(e)
-        }else if(e.type==='alert'||e.type==='loot')s.events.push({type:e.type})
-        else if(e.type!=='result')s.events.push(e)
+          continue
+        }
+        if(e.type==='result')continue
+        let event=e
+        if(e.type==='fire'||e.type==='slash'){
+          event={...e,hit:e.hit?{boss:!!e.hit.boss,elite:!!e.hit.elite}:null}
+        }else if(e.type==='alert'||e.type==='loot')event={type:e.type}
+        s.events.push(event)
+        for(const other of this.seats){
+          if(other===s)continue
+          if(other.watch===s)other.events.push({...event,watchId:s.member.id})
+          else if(e.type==='fire')other.events.push({type:'allyFire',by:s.member.id,origin:r.eye,point:e.point,kit:e.kit})
+        }
       }
       r.events.length=0
       if(!r.result||s.finished)continue
@@ -162,15 +178,21 @@ export class Battle {
       cast:r.boss?.cast||null,shots:r.shots.filter(b=>b.target),
       players:this.seats.map(({member,raid})=>{
         const p=raid.player
+        const change=raid.switching
+        const kit=change&&change.t<change.duration*.5?change.prev:raid.kit
         return {id:member.id,name:member.name,online:member.online,result:raid.result,
-          kit:raid.kit.id,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,lean:p.lean,eye:p.eye,
-          walk:p.walk,crouch:p.crouch,health:p.health,aim:p.aim,helmet:p.gear.helmet.level,vest:p.gear.vest.level}
+          kit:kit.id,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,lean:p.lean,eye:p.eye,
+          walk:p.walk,crouch:p.crouch,health:p.health,aim:p.aim,helmet:p.gear.helmet.level,vest:p.gear.vest.level,
+          motion:raid.switching?'switch':raid.swing?'swing':raid.action?.type,
+          phase:phaseOf(raid.switching||raid.swing||raid.action)}
       })
     }
   }
 }
 
-// 只将已搜索的物品和未知格的形状发送给当前开箱者。
+function phaseOf(action){return action?Math.round(action.t/action.duration*1000)/1000:undefined}
+
+// 开箱者和他的观战者只能看到已搜索的物品和未知格的形状。
 function cargo(r){
   const data={}
   for(const zone of zones){
@@ -180,27 +202,56 @@ function cargo(r){
   return data
 }
 
-export function snapshot(world,s,full=false){
-  const r=s.raid
-  const frame={...world,ack:s.ack,events:s.events.splice(0),self:{
+function firstPerson(r){
+  return {
     player:r.player,sidearm:r.sidearm,slot:r.slot,swing:r.swing,action:r.action,
     inspection:r.inspection,ammunition:r.ammunition,pistolRounds:r.pistolRounds,pockets:r.pockets,
     switching:r.switching?{...r.switching,prev:r.switching.prev.id}:null,
     underFire:r.underFire,pulse:r.pulse,extract:r.extract,kills:r.kills,searched:r.searched,result:r.result
-  }}
-  frame.near=r.nearby===r.world.lever?-2:r.caches.indexOf(r.nearby)
-  frame.open=r.caches.indexOf(r.opened)
+  }
+}
+function contentsKey(s,open){
+  const c=s.raid.opened
+  return [open,c?.items.length,c?.pending?.length,s.version].join('/')
+}
+function watchFrame(s){
+  const target=s.watch,r=target.raid
+  const view={...firstPerson(r),id:target.member.id,primary:r.primary?.id??-1,blade:r.blade,capacity:r.capacity,
+    open:r.caches.indexOf(r.opened),bagOpen:!!target.input.bag,
+    near:r.nearby===r.world.lever?-2:r.caches.indexOf(r.nearby)}
+  const key=contentsKey(target,view.open)
+  if(s.watchCargo!==key){
+    s.watchCargo=key
+    view.cargo=cargo(r)
+  }
+  return view
+}
+
+export function snapshot(world,s,full=false){
+  const r=s.raid
+  const frame={...world,ack:s.ack,held:s.held,events:s.events.splice(0),version:s.version}
+  // 以这个连接实际发送过的帧为准。跳过拥堵帧后，下一次会补上全部差异。
+  if(!full&&s.lastEnemies){
+    frame.changes=enemyChanges(s.lastEnemies,world.enemies)
+    delete frame.enemies
+  }
+  s.lastEnemies=world.enemies
+  if(s.watch&&!s.watch.raid.result)frame.watch=watchFrame(s)
+  else s.watch=null
   const caches=r.caches.map(c=>emptyCache(c)?2:c.opened?1:0).join('')
   if(full||s.cacheState!==caches){
     s.cacheState=caches
     frame.caches=r.caches.map(({x,y,z,kind},i)=>({x,y,z,kind,opened:caches[i]!=='0',empty:caches[i]==='2'}))
   }
-  const contents=[frame.open,r.opened?.items.length,r.opened?.pending?.length,s.version].join('/')
+  if(!full&&s.reported)return frame
+  frame.self=firstPerson(r)
+  frame.near=r.nearby===r.world.lever?-2:r.caches.indexOf(r.nearby)
+  frame.open=r.caches.indexOf(r.opened)
+  const contents=contentsKey(s,frame.open)
   if(full||contents!==s.cargoState){
     s.cargoState=contents
     frame.cargo=cargo(r)
   }
-  frame.version=s.version
   if(full||s.finished)frame.inspected=[...r.inspected]
   return frame
 }
