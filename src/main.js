@@ -1,5 +1,9 @@
 import * as T from 'three'
 import { lobbyLight } from './lighting.js'
+import { TeamLink } from './team-client.js'
+import { TeamRaid } from './team-raid.js'
+import { teamProfileKey, loadout } from './protocol.js'
+import { connectPanel, invitePanel, leavePanel, roomPanel, waitingPanel } from './team-ui.js'
 import { createLobby } from './lobby.js'
 import { createView } from './view.js'
 import { homeContent } from './home.js'
@@ -29,11 +33,12 @@ function notify(text) {
   clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>toast.hidden=true,2480)
 }
-let profile,storage=true,refund=0
+let profile,single=null,storage=true,refund=0
+const preferences=p=>Object.fromEntries(['sound','hints','steadyCamera','smoothMouse','showFps','quality','volume','sensitivity'].map(k=>[k,p[k]]))
 try {profile=readProfile(localStorage.getItem(profileKey),amount=>refund=amount)}
 catch {profile=readProfile();storage=false}
 function save(){
-  try{localStorage.setItem(profileKey,JSON.stringify(profile))}
+  try{localStorage.setItem(single?teamProfileKey:profileKey,JSON.stringify(profile))}
   catch{
     if(storage)notify('浏览器已限制本地存储，本次进度仅在当前页面有效')
     storage=false
@@ -48,6 +53,7 @@ function game(){
   renderer.shadowMap.type=T.PCFShadowMap
   const lobby=createLobby()
   const light=lobbyLight()
+  const link=new TeamLink(receiveTeam)
   let raid=null,view=null,hud=null,report=null
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
   let quantity=30
@@ -55,7 +61,7 @@ function game(){
   let hall,turn,exhibit,selection,shopTab='weapon'
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
   const running=()=>screen==='play'||browsing()
-  const animated=()=>running()||screen==='home'||screen==='loadout'||screen==='gallery'||screen==='catalog'
+  const animated=()=>running()||screen==='watch'||screen==='home'||screen==='loadout'||screen==='gallery'||screen==='catalog'
   const fps=createFpsMeter($('#fps'))
   const syncFps=()=>fps.show(profile.showFps&&animated()&&!document.hidden)
   document.addEventListener('visibilitychange',syncFps)
@@ -90,9 +96,12 @@ function game(){
   }
   function renderPanel(){
     const content={
+      coop:()=>connectPanel(link), team:()=>roomPanel(link,profile), invite:()=>invitePanel(link),
+      waiting:()=>waitingPanel(link),teamExit:leavePanel,
+      watch:()=>'<div class="watch-bar"><strong id="watch-name"></strong>'+panels.btn('team-watch','下一位')+panels.btn('back','返回结算')+'</div>',
       stats:()=>panels.records(profile), help:()=>panels.guide(touch),
       settings:()=>panels.settings(profile,touch), maps:()=>panels.selectMap(profile),
-      pause:()=>panels.pause(raid), stash:()=>panels.stash(profile,selection),
+      pause:()=>panels.pause(raid,link), stash:()=>panels.stash(profile,selection),
       armory:()=>panels.armory(profile,shopTab,quantity),
       loadout:()=>panels.loadout(profile),gallery:()=>roomContent(profile),
       catalog:()=>panels.catalog(profile),
@@ -154,7 +163,7 @@ function game(){
     overlay.classList.remove('danger')
     home.inert=dialog
     hudEl.inert=dialog
-    hudEl.hidden=!raid||name==='result'
+    hudEl.hidden=!raid||name==='result'||name==='watch'||name==='waiting'
     document.body.dataset.screen=screen
     syncFps()
     if(name==='home'||name==='play')lobby.inspect(null)
@@ -184,7 +193,18 @@ function game(){
   }
   function back(){
     if(screen==='result'||screen==='home')return
-    if(screen==='loot')raid.closeLoot()
+    if(screen==='team')return teamAction('team-leave')
+    if(screen==='waiting')return teamAction('team-leave')
+    if(screen==='watch')raid.follow=null
+    if(screen==='invite')link.cancelDirect()
+    if(screen==='coop')link.leave()
+    if(screen==='loot'){
+      if(raid.online){
+        raid.closing=true
+        raid.command('close')
+      }
+      raid.closeLoot()
+    }
     setScreen(stack.pop()||(raid?'play':'home'))
   }
   function releaseRaid() {
@@ -216,17 +236,179 @@ function game(){
     home.hidden=true
     light.release()
     raid=new Raid(profile)
+    mountRaid()
+  }
+  function mountRaid(){
     view=createView(raid)
     hud=new HUD(hudEl,raid,touch,reducedMotion)
     resize()
     setScreen('play')
   }
+  function enterTeamProfile(){
+    if(single)return
+    single={...profile}
+    let data
+    try{data=localStorage.getItem(teamProfileKey)}catch{}
+    Object.assign(profile,readProfile(data),preferences(single))
+    try{profile.lastRound=JSON.parse(data)?.lastRound}catch{}
+  }
+  function leaveTeam(){
+    link.leave()
+    releaseRaid()
+    if(single){
+      Object.assign(profile,single,preferences(profile))
+      delete profile.lastRound
+      single=null
+      save()
+    }
+    setScreen('home')
+  }
+  function copyTeamCode(){
+    const field=$('#team-clipboard')
+    const value=field?.value||link.code
+    const fallback=()=>{
+      if(!field)return notify('房间号 '+value+'，请手动转发')
+      field.focus()
+      field.select()
+      notify(document.execCommand('copy')?'已复制':'请手动复制选中内容')
+    }
+    if(!navigator.clipboard?.writeText)return fallback()
+    navigator.clipboard.writeText(value).then(()=>notify('已复制'),fallback)
+  }
+  function teamAction(name){
+    if(name==='coop')return open('coop')
+    const [,verb,id]=name.split('-')
+    if(verb==='code'||verb==='direct'){
+      link.name=$('#team-name').value
+      link.leave()
+      link.mode=verb
+      return renderPanel()
+    }
+    if(verb==='retry'){
+      link.cancelDirect()
+      return renderPanel()
+    }
+    if(verb==='create'||verb==='join'){
+      const code=$('#team-code')?.value.trim()||''
+      return link.connect($('#team-name')?.value||link.name,verb,code,profile.map)
+    }
+    if(verb==='invite'){
+      open('invite')
+      return link.handshake('invite')
+    }
+    if(verb==='confirm')return link.handshake('confirm',$('#team-reply').value)
+    if(verb==='copy')return copyTeamCode()
+    if(verb==='leave')return link.host&&link.team.players.length>1?open('teamExit'):leaveTeam()
+    if(verb==='close')return leaveTeam()
+    if(verb==='room'){
+      releaseRaid()
+      showHome()
+      return setScreen('team')
+    }
+    if(verb==='ready'){
+      if(!link.me.ready){
+        if((profile.equipped<0||!ammoCount(carriedAmmo(profile)))&&canClaimPistol(profile))claim(profile,pistol.id)
+        save()
+      }
+      return link.send('team',{type:'ready',ready:!link.me.ready,equipment:loadout(profile)})
+    }
+    if(verb==='map')return link.send('team',{type:'map',map:Number(id)})
+    if(verb==='start')return link.send('team',{type:'start'})
+    if(verb==='watch'){
+      raid.watchNext()
+      if(raid.follow&&screen!=='watch')open('watch')
+    }
+  }
+  function receiveTeam(type,data){
+    if(type==='notice')return notify(data)
+    if(type==='lost'){
+      leaveTeam()
+      return notify(data)
+    }
+    if(type==='drop'){
+      stack=[]
+      return setScreen('waiting')
+    }
+    if(type==='connected'){
+      if(screen==='invite')back()
+      return notify('队友已连接')
+    }
+    if(type==='failed'||type==='directError'||type==='connecting'||type==='exchange'||type==='idle'){
+      if(type==='failed'||type==='directError')notify(data)
+      if(['coop','waiting','invite'].includes(screen)){
+        if(type==='exchange'||type==='failed'||type==='directError'&&screen==='waiting')renderPanel()
+        for(const el of overlay.querySelectorAll('[data-action="team-join"],[data-action="team-create"],[data-action="team-confirm"]')){
+          el.disabled=link.busy||el.dataset.action==='team-confirm'&&!link.invite
+        }
+        if(type==='connecting')notify('正在建立连接…')
+        if(type==='exchange')toast.hidden=true
+      }
+      return
+    }
+    if(type==='team'){
+      if(screen==='coop'||screen==='waiting'){
+        enterTeamProfile()
+        releaseRaid()
+        toast.hidden=true
+        showHome()
+        return setScreen('team')
+      }
+      if(screen==='team')renderPanel()
+      return
+    }
+    if(type==='begin'){
+      releaseRaid()
+      home.hidden=true
+      light.release()
+      sounds.play({type:'start'})
+      raid=new TeamRaid(profile,data,link)
+      raid.round=data.round
+      mountRaid()
+      return teamFrame(data.frame,true)
+    }
+    if(type==='frame'&&raid?.online)teamFrame(data,false)
+  }
+  function teamFrame(packet,first){
+    const r=raid,alive=r.alive.length,openCache=r.opened
+    if(!first)r.receive(packet)
+    if(r.result){
+      if(!report){
+        profile.inspected=[...r.inspected]
+        if(profile.lastRound===r.round){
+          report={...profile.history[0],xp:0,bonus:0}
+        }else{
+          report=settle(profile,r)
+          profile.lastRound=r.round
+          save()
+        }
+        toast.hidden=true
+        sounds.play({type:'result',result:r.result})
+        stack=[]
+        return setScreen('result')
+      }
+      if(screen==='watch'&&r.follow?.result){
+        r.watchNext()
+        if(!r.follow)return back()
+      }
+      if(screen==='result'&&alive!==r.alive.length)renderPanel()
+      if(screen==='watch')for(const e of packet.events)if(['allyFire','impact','explosion'].includes(e.type))view.event(e)
+      return
+    }
+    if(r.opened&&screen==='play')open('loot')
+    else if(!r.opened&&screen==='loot'){
+      setScreen(stack.pop()||'play')
+    }else if(packet.cargo&&browsing()&&screen!=='map'&&openCache===r.opened)renderPanel()
+    for(const e of packet.events){
+      if(e.type==='message'&&screen!=='play')notify(e.message)
+      else handle(e)
+    }
+  }
   function handle(e){
     sounds.play(e)
     view.event(e)
     hud.event(e)
-    if(e.type==='loot'&&!raid.result)open('loot')
-    if(e.type==='inspect'){
+    if(e.type==='loot'&&!raid.result&&!raid.online)open('loot')
+    if(e.type==='inspect'&&!raid.online){
       profile.inspected=[...raid.inspected]
       save()
     }
@@ -235,6 +417,7 @@ function game(){
       screen==='bag'&&(e.type==='hurt'||e.type==='healed'||e.type==='charged')||
       screen==='map'&&e.type==='powered'
     ))renderPanel()
+    if(raid.online)return
     if(e.type==='healed'||(e.type==='fire'||e.type==='charged')&&raid.slot===1){
       syncSupplies(profile,raid)
       save()
@@ -260,6 +443,7 @@ function game(){
     const id=(from==='loot'?raid.opened?.items:raid[from])?.[index]
     const item=items[id]
     if(!item)return
+    if(raid.online)return raid.command('move',{from,index,to,target,id})
     if(!raid.moveItem(from,index,to,target)){
       if(from===to)return notify('这个位置放不下')
       const free=to==='secure'?secureCapacity-raid.secureUsed:raid.capacity-raid.used
@@ -272,6 +456,7 @@ function game(){
   }
   function action(name) {
     if(turn)return
+    if(name==='coop'||name.startsWith('team-'))return teamAction(name)
     if((name==='armory'||name==='stash')&&stack.at(-1)===name)return back()
     if(name==='stash'&&screen==='home'&&!reducedMotion.matches){
       if(openingAt===null){
@@ -299,7 +484,9 @@ function game(){
       return renderPanel()
     }
     if(name==='zoom'||name==='zoomIn'||name==='zoomOut'){
-      raid?.changeZoom(name==='zoom'?0:name==='zoomIn'?1:-1)
+      const step=name==='zoom'?0:name==='zoomIn'?1:-1
+      if(raid?.online)raid.command('zoom',{step})
+      else raid?.changeZoom(step)
       return
     }
     if(name==='back')return back()
@@ -311,6 +498,7 @@ function game(){
     }
     if(['settings','help','stash','loadout','maps','stats','map','bag','pause','quit'].includes(name))return open(name)
     if(name==='abandon'){
+      if(raid.online)return raid.command('abandon')
       raid.finish('abandon')
       raid.events.splice(0).forEach(handle)
       return
@@ -329,6 +517,7 @@ function game(){
     if(name==='pack-rounds'){
       if(screen!=='bag'||drag.active)return
       if(raid.action||raid.switching)return notify('请等当前动作完成')
+      if(raid.online)return raid.command('pack')
       if(!raid.packGoldRounds())return notify('口袋空间不足，请留出一格')
       sounds.play({type:'pickup'})
       syncSupplies(profile,raid)
@@ -338,6 +527,7 @@ function game(){
     }
     if(name==='all'){
       if(drag.active||!raid.opened.items.length&&raid.searchDuration)return
+      if(raid.online)return raid.command('all')
       const before=raid.bag.length
       const done=raid.takeAll()
       const taken=raid.bag.length-before
@@ -495,7 +685,16 @@ function game(){
     if(!dirty&&!animated())return
     dirty=false
     if(view){
-      if(running()){
+      if(raid.online&&(running()||screen==='watch')){
+        if(screen==='play')input.flushMouse(elapsed)
+        accumulator+=elapsed
+        while(accumulator>=dt){
+          view.capture()
+          raid.advance(dt,t=>screen==='play'?input.consume(t):{browsing:true})
+          accumulator-=dt
+        }
+        if(screen==='watch')$('#watch-name').textContent='观战　'+raid.watchLabel
+      }else if(running()){
         if(screen==='play')input.flushMouse(elapsed)
         accumulator+=elapsed
         const prev=Math.floor(raid.extract)
@@ -510,7 +709,7 @@ function game(){
       }
       if(!running())view.capture()
       view.update(elapsed,profile.steadyCamera,accumulator/dt)
-      hud.update(view.camera,profile.hints,view.aim)
+      if(screen!=='watch')hud.update(view.camera,profile.hints,view.aim)
       if(browsing())updatePanelStatus()
       view.draw(renderer)
     } else {

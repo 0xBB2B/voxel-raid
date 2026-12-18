@@ -2,7 +2,8 @@ import * as T from 'three'
 import { atmosphere, Blocks, group, shade, glow, disposeTree, tint } from './blocks.js'
 import { warden } from './warden.js'
 import { cameraMotion } from './camera.js'
-import { pulseModel } from './hero.js'
+import { teamColors } from './protocol.js'
+import { operator, pulseModel } from './hero.js'
 import { knife, pistol } from './progress.js'
 import { buildEnvironment } from './environment.js'
 import { crate } from './scenery.js'
@@ -351,6 +352,7 @@ function effects(scene) {
         const start=new T.Vector3(.19,-.13,-.9).applyQuaternion(camera.quaternion).add(camera.position)
         trace(start,e.point,e.kit===2?.055:.025,.06,e.kit===2?6:e.kit===1?4:1)
       }
+      if(e.type==='allyFire')trace(e.origin,e.point,e.kit===2?.044:.021,.079,1)
       if(e.type==='slash')burst(e.point,e.kill?23:8)
       if(e.type==='impact'){
         if(e.origin)trace(e.origin,e.point,.015,.095,2,e.hit?1.2:0)
@@ -399,6 +401,48 @@ function effects(scene) {
   }
 }
 
+function teammate(scene,ally){
+  const {obj,legs,upper,head,hands,equip,animate}=operator(scene)
+  const band=new Blocks()
+  const color=Number.parseInt(teamColors[ally.id].slice(1),16)
+  for(const side of [-1,1])band.box(side*10.3,20.4,0,5.2,2.52,7.1,color,-1)
+  band.box(0,19,-6.2,11,1.8,2.6,color,-1)
+  band.mesh(upper)
+  const blade=new Blocks()
+  blade.box(-6,17.8,11,1.1,8.4,1.7,0xd2e0e1)
+  blade.box(-6,17.1,11,1.24,.78,4,0x596270)
+  const steel=blade.mesh(hands)
+  let last,walk=ally.walk,motion=0
+  return (t,dt,follow,eye)=>{
+    obj.visible=!ally.result&&ally!==follow&&Math.hypot(eye.x-ally.x,eye.z-ally.z,eye.y-ally.y-1)>.71
+    if(!obj.visible)return
+    const key=ally.kit+'-'+ally.helmet+'-'+ally.vest
+    if(key!==last){
+      last=key
+      equip(ally.kit,{helmet:{level:ally.helmet},vest:{level:ally.vest}})
+      steel.visible=ally.kit===knife.id
+    }
+    animate(t)
+    obj.position.set(ally.x,ally.y,ally.z)
+    obj.rotation.y=Math.PI-ally.yaw
+    obj.scale.set(.041,.043,.041)
+    const crouch=clamp((1.56-ally.eye)/.63,0,1)
+    upper.position.y-=crouch*12
+    upper.position.x=-ally.lean*8
+    upper.rotation.z+=ally.lean*.16
+    head.rotation.x=-ally.pitch*.72
+    motion=ease(motion,Math.min(1,Math.abs(ally.walk-walk)/Math.max(.001,dt)*.14),15,dt)
+    walk=ally.walk
+    legs.forEach((leg,i)=>{
+      const stride=Math.sin(walk)*(i?1:-1)*motion
+      leg.scale.y=1-.65*crouch
+      leg.position.y=Math.max(0,stride)*2.1
+      leg.position.z=(i?-1.39:1.35)+stride*5
+      leg.rotation.x=-stride*.27
+    })
+  }
+}
+
 export function createView(raid) {
   const motion=cameraMotion(raid)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(72,1,.055,230)
@@ -410,6 +454,7 @@ export function createView(raid) {
   const fx=effects(scene)
   let inspection
   const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite,e.boss):drone(scene))
+  const allies=raid.teammates?.map(a=>teammate(scene,a))
   const crates=[]
   let lastShadowX=Infinity,lastShadowZ=Infinity
   const rng=random(7471)
@@ -439,9 +484,10 @@ export function createView(raid) {
       fx.event(e,camera)
     },
     update(dt,steady,alpha){
-      const p=raid.player,t=raid.elapsed
+      const p=raid.follow||raid.player,t=raid.elapsed
       const aspect=camera.aspect
       const pose=motion.sample(alpha,dt,steady,aspect<.85?85:72)
+      if(raid.follow)Object.assign(pose,{x:p.x,y:p.y+p.eye,z:p.z,yaw:p.yaw,pitch:p.pitch,roll:0,fov:72})
       if(pose.fov!==camera.fov){camera.fov=pose.fov;camera.updateProjectionMatrix()}
       camera.position.set(pose.x,pose.y,pose.z)
       camera.rotation.set(pose.pitch,-pose.yaw,pose.roll,'YXZ')
@@ -457,6 +503,7 @@ export function createView(raid) {
       environment(t,p.yaw,raid.extracting,dt,raid.powered,pull)
       if(snow)snow.position.set(p.x+Math.sin(t*.7),-2-(t*1.61)%7,p.z)
       enemies.forEach((fn,i)=>fn(raid.enemies[i],t))
+      allies?.forEach(fn=>fn(t,dt,raid.follow,pose))
       while(crates.length<raid.caches.length)crates.push(supply(scene,raid.caches[crates.length]))
       crates.forEach(fn=>fn(t))
       const change=raid.switching
@@ -475,6 +522,7 @@ export function createView(raid) {
     },
     draw(renderer){
       renderer.render(scene,camera)
+      if(raid.follow)return
       renderer.autoClear=false
       renderer.clearDepth()
       const foreground=raid.inspection?inspection:hands

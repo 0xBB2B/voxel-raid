@@ -15,15 +15,15 @@ export const switchTime=.3
 export const blastRadius=5
 const chargeTime=.6
 export const cargoNames={case:'物资箱',safe:'加密物资箱',patrol:'哨兵残骸',elite:'重装哨兵残骸',boss:'督军战利箱',drop:'落地物资'}
-export const emptyCache=c=>c.opened&&!c.items.length&&!c.pending?.length
+export const emptyCache=c=>c.empty??(c.opened&&!c.items.length&&!c.pending?.length)
 const aimReady=.9
 const reach=2.86
 const leanRange=.57
 
 export class Raid {
-  constructor(profile, seed=raidSeed()) {
-    this.world=makeWorld(profile.map,seed)
-    this.route=navigation(this.world)
+  constructor(profile, seed=raidSeed(), shared=null) {
+    this.world=shared?.world??makeWorld(profile.map,seed)
+    this.route=shared?.route??navigation(this.world)
     this.map=this.world.map
     this.rand=random(seed)
     this.spreadRand=random(seed^0x61c33a6)
@@ -46,15 +46,15 @@ export class Raid {
       stamina:100,exhausted:false,crouch:false,sprint:false,grounded:true,vy:0,speed:0,walk:0,
       gear:{helmet:{...profile.gear.helmet},vest:{...profile.gear.vest}},
       meds:carriedMeds(profile),ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
-    this.caches=this.world.caches.map(c=>({...c,opened:false,items:[]}))
-    this.enemies=this.world.drones.map((e,id)=>{
+    this.caches=shared?.caches??this.world.caches.map(c=>({...c,opened:false,items:[]}))
+    this.enemies=shared?.enemies??this.world.drones.map((e,id)=>{
       const hp=e.boss?bossHealth:e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
       return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+1.56,hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
         heading:id===0?Math.PI:this.rand()*6.28,phase:this.rand()*6.28,waypoint:null,wait:.65+this.rand()*1.55,wind:0,flash:0,
         path:[],planAt:0,callAt:0,...(e.boss?{cast:null,turn:0}:{})}
     })
     this.boss=this.enemies.find(e=>e.boss)
-    this.shots=[]
+    this.shots=shared?.shots??[]
     this.bag=[]
     this.secure=[]
     this.inspected=new Set(profile.inspected)
@@ -235,6 +235,7 @@ export class Raid {
     return true
   }
   reveal(c) {
+    if(this.squad?.some(r=>r!==this&&r.opened===c))return this.say('队友正在搜索这个箱子')
     if(!c.opened) {
       c.opened=true
       c.pending=generateLoot(this.rand,c.kind,this.map.hard).reverse()
@@ -248,6 +249,7 @@ export class Raid {
     this.opened=null
   }
   get searchDuration(){
+    if(this.online)return this.opened?.pending?.length?1:0
     const id=this.opened?.pending?.[0]
     if(id===undefined)return 0
     return tiers[items[id].tier][2]
@@ -587,7 +589,7 @@ export class Raid {
     e.wind=0
   }
   enemiesTick(dt) {
-    const p=this.player,eye=this.eye
+    const targets=(this.squad||[this]).filter(r=>!r.result).map(r=>({raid:r,p:r.player,eye:r.eye}))
     for(const e of this.enemies) {
       if(!e.hp)continue
       const x0=e.x,z0=e.z
@@ -595,12 +597,22 @@ export class Raid {
       e.y=e.base+height
       e.flash=Math.max(0,e.flash-dt)
       e.alert=Math.max(0,e.alert-dt)
-      const d=distance(p,e)
-      const detect=(e.alert?34:p.crouch?12:p.sprint?26:20)+(e.elite?3:0)+(this.map.hard?2:0)
-      const clear=d<detect&&visible(this.world.walls,e,eye)
-      if(e.boss)bossTick(this,e,dt,clear)
-      else if(clear) {
-        this.alert(e)
+      // 每名哨兵每步只行动一次，优先追击能看见的最近队员。
+      let target=null,d=Infinity,noise
+      for(const member of targets){
+        const {p,eye}=member
+        const range=distance(p,e)
+        if(p.sprint&&range<10)noise=p
+        const detect=(e.alert?34:p.crouch?12:p.sprint?26:20)+(e.elite?3:0)+(this.map.hard?2:0)
+        if(range<d&&range<detect&&(!e.boss||upper(p))&&visible(this.world.walls,e,eye)){
+          target=member
+          d=range
+        }
+      }
+      if(e.boss)bossTick(target?.raid||this,e,dt,!!target)
+      else if(target) {
+        const {p,eye,raid}=target
+        raid.alert(e)
         e.heading=Math.atan2(p.x-e.x,e.z-p.z)
         if(d>(e.ground?5.7:8.4)){
           const moved=this.enemyMotion(e,dt,p,e.elite?2.12:e.ground?2.82:2.65)
@@ -610,11 +622,11 @@ export class Raid {
           this.enemyMotion(e,dt,{x:e.x+side*(p.z-e.z),z:e.z-side*(p.x-e.x)},1.24)
         }
         e.y=e.base+height
-        this.enemyAttack(e,dt,eye)
+        raid.enemyAttack(e,dt,eye)
       } else {
         e.wind=0
         e.target=null
-        if(p.sprint&&d<10)this.remember(e,p,5)
+        if(noise)this.remember(e,noise,5)
         if(e.alert>0){
           e.cooldown=Math.max(e.elite?chargeTime:.48,e.cooldown-dt)
           this.investigate(e,dt)
@@ -642,9 +654,14 @@ export class Raid {
     this.underFire=.52
     if(!p.health)this.finish('down')
   }
-  explode(b,point,directSlot){
+  explode(b,point,directSlot,direct=this){
     const range=b.target?.radius??blastRadius
     this.events.push({type:'explosion',point,radius:range})
+    for(const raid of this.squad||[this]){
+      if(!raid.result)raid.blastDamage(b,point,range,raid===direct?directSlot:null)
+    }
+  }
+  blastDamage(b,point,range,directSlot){
     const p=this.player
     const center={x:p.x,y:p.y+p.height*.5,z:p.z}
     const dx=point.x-p.x,dz=point.z-p.z
@@ -656,7 +673,7 @@ export class Raid {
     this.hit(Math.max(1,Math.round(b.damage*scale)),from,directSlot||'vest')
   }
   shotsTick(dt) {
-    const p=this.player,eye=this.eye
+    const targets=this.squad||[this]
     for(let i=this.shots.length-1;i>=0;i--){
       const b=this.shots[i]
       const step=Math.min(dt,b.life)*b.speed
@@ -664,21 +681,29 @@ export class Raid {
       // 沿本帧经过的整段路径找最先撞到的表面，高速移动也不会越过薄墙。
       const pad=b.target?.16:.055
       const wall=wallDistance(this.world.walls,b,b.v,step,pad)
-      const head=rayBox(b,b.v,{x:eye.x,y:eye.y-.23,z:eye.z,w:.49,h:.46,d:.49},pad)
-      const body=rayBox(b,b.v,{...p,w:.71,h:p.height-.45,d:.71},pad)
-      const hit=Math.min(head,body)
+      let hit=Infinity,victim=null,slot=null
+      for(const raid of targets){
+        if(raid.result)continue
+        const p=raid.player,eye=raid.eye
+        const head=rayBox(b,b.v,{x:eye.x,y:eye.y-.23,z:eye.z,w:.49,h:.46,d:.49},pad)
+        const body=rayBox(b,b.v,{...p,w:.71,h:p.height-.45,d:.71},pad)
+        const t=Math.min(head,body)
+        if(t>wall||t>=hit)continue
+        hit=t
+        victim=raid
+        slot=head<=body?'helmet':'vest'
+      }
       const travel=Math.min(wall,hit)
       b.x+=travel*b.v.x;b.y+=travel*b.v.y;b.z+=travel*b.v.z
       if(hit<=wall||wall<step||b.life<=0) {
         this.shots.splice(i,1)
-        const slot=hit<=wall?(head<=body?'helmet':'vest'):null
         const point={x:b.x,y:b.y,z:b.z}
-        if(b.target)this.explode(b,point,slot)
+        if(b.target)this.explode(b,point,slot,victim)
         else{
           this.events.push({type:'impact',point,origin:b.origin,hit:!!slot})
-          if(slot)this.hit(b.damage,{x:-b.v.x,z:-b.v.z},slot)
+          if(victim)victim.hit(b.damage,{x:-b.v.x,z:-b.v.z},slot)
         }
-        if(this.result)return
+        if(this.result&&!this.squad)return
       }
     }
   }
@@ -702,6 +727,13 @@ export class Raid {
     }else this.pulse=Math.max(0,this.pulse-dt*2.5)
   }
   step(dt,input={}) {
+    this.stepPlayer(dt,input)
+    if(this.result)return
+    this.enemiesTick(dt)
+    this.shotsTick(dt)
+    this.stepEnd(dt)
+  }
+  stepPlayer(dt,input={}) {
     if(this.result)return
     this.elapsed+=dt
     if(this.timeLeft<=0)return this.finish('timeout')
@@ -718,8 +750,8 @@ export class Raid {
     this.updateAction(dt,input)
     this.updateWeapon(dt,input)
     if(input.fire)this.fire()
-    this.enemiesTick(dt)
-    this.shotsTick(dt)
+  }
+  stepEnd(dt){
     this.heartbeat(dt)
     if(this.result)return
     const zone=this.world.exits.find(e=>distance(e,this.player)<=e.radius)

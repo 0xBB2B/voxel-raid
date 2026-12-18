@@ -13,8 +13,8 @@ import { galleryContent } from './gallery.js'
 
 const gradeName=level=>({3:'蓝色',4:'紫色',5:'金色'})[level]
 const cash=n=>`<span class="cash">${coin}${fmt(n)}</span>`
-const btn=(id,label,kind='',off=false)=>`<button data-action="${id}" class="btn ${kind}" ${off?'disabled':''}>${label}</button>`
-const panel=(title,symbol,main,foot='',cls='',close=true,status='')=>`
+export const btn=(id,label,kind='',off=false)=>`<button data-action="${id}" class="btn ${kind}" ${off?'disabled':''}>${label}</button>`
+export const panel=(title,symbol,main,foot='',cls='',close=true,status='')=>`
   <section class="panel ${cls}" role="dialog" aria-modal="true" aria-label="${title}">
     <div class="panel-top"><h2>${icon(symbol)}${title}</h2>${status}${close?toolButton('back','close','关闭'):''}</div>
     <div class="panel-body">${main}</div>
@@ -36,11 +36,12 @@ export function guide(touch){
   const keys=[['W A S D','移动'],['鼠标 / 方向键','转向'],['Q / E','按住左 / 右探头'],
     ['左键','开火 / 挥刀'],['1 / 2 / 3','主武器 / 手枪 / 短刀'],['右键','按住开镜'],['F','搜箱、拾取、拉闸'],
     ['Shift','按住冲刺'],['空格','跳跃'],['C','按住蹲下'],
-    ['R','换弹'],['H','使用医疗包'],['Tab / B','查看背包和口袋'],['M','战术地图'],['Esc','暂停 / 继续 / 返回'],['P','暂停 / 继续'],['滚轮 / Z','狙击镜变倍']]
+    ['R','换弹'],['H','使用医疗包'],['Tab / B','查看背包和口袋'],['M','战术地图'],['Esc','菜单 / 返回'],['P','菜单 / 继续'],['滚轮 / Z','狙击镜变倍']]
   return panel('行动指南','book',`
     <div class="steps">${steps.map(([i,t,s],j)=>`<div><h3>${icon(i)} 0${j+1}　${t}</h3><p>${s}</p></div>`).join('')}</div>
     ${touch?'<p>左侧摇杆移动，推到底冲刺。点右下角切换武器，轻点画面开火或挥刀，长按连续攻击，滑动转向。点「开镜」切换瞄准，使用狙击镜时点倍率切换。按住左右探头键可以侧身。靠近电闸后点「拉闸」。</p>':`
       <div class="key-list">${keys.map(([k,t])=>`<div>${keycap(k)}<span>${t}</span></div>`).join('')}</div>`}
+    <p>大厅点「好友组队」可与 1 至 3 名好友合作。房主选图，全员准备后出发。联机时菜单不会暂停，队友互不伤害。一人拉闸，全队通电。各自撤离后可以观战，房主离开会结束房间。</p>
     <p>宝箱和哨兵每局随机布置。困难模式的二层供电室可能有熔炉督军。横移躲开锁定连射，离开红圈避开三联轰炸和冲锋震地。击败后搜索战利箱。金弹放进背包后，关箱打开背包即可装入口袋，也能整盒带出。</p>
     <p>普通哨兵开火后很快就会命中。重装哨兵会标出炮弹落点，看到警报请离开红圈。炮弹撞到障碍会提前爆炸，墙和楼板能挡住爆炸伤害。</p>
     <p>搜物资、整理背包和查看地图时，行动仍在继续，哨兵也会攻击。关箱会保留搜索进度，已发现的物品可以先拿走。</p>
@@ -430,10 +431,11 @@ export function records(p) {
     ${p.history.length?p.history.map(e=>`<div class="record"><b class="${e.win?'positive':'negative'}">${e.win?'成功撤离':'撤离失败'}</b><span>${maps[e.map].name}</span><span>${clockText(e.duration)}</span><span>击毁 ${e.kills}</span>${cash(e.win?e.value:e.secured||0)}</div>`).join(''):'<p>完成第一场行动后，就能在这里查看战绩。</p>'}
   `,next,'wide')
 }
-export function pause(r) {
-  return panel('行动暂停','pause',`
+export function pause(r,link) {
+  return panel(r.online?'小队行动中':'行动暂停','pause',`
+    ${r.online?'<p class="center negative">联机时游戏继续，请注意周围敌人</p>':''}
     <p class="center">${r.map.name}　·　剩余 ${clockText(r.timeLeft)}</p>
-    <div class="pause-list">${btn('back','继续行动','gold-btn')}${btn('help','行动指南')}${btn('settings','游戏设置')}${btn('quit','放弃行动','danger-btn')}</div>
+    <div class="pause-list">${btn('back','继续行动','gold-btn')}${btn('help','行动指南')}${btn('settings','游戏设置')}${link?.host&&!link.code&&r.teammates.some(a=>!a.online&&!a.result)?btn('team-invite','重新邀请队友'):''}${btn('quit','放弃行动','danger-btn')}</div>
   `,'','slim')
 }
 export function confirmQuit(r){
@@ -485,5 +487,7 @@ export function resultPanel(r,entry,profile){
     ${r.bag.length?inventory(r.bag):'<p>行动背包为空。</p>'}
     <p>${win?'委托奖励　+'+cash(bonus)+'　可在仓库出售战利品。':'仓库物品、行动币和永久升级均已保留。'}</p>
     ${!win&&canClaimPistol(profile)?`<p class="positive">可免费领取${pistol.name}，每局自带 ${pistol.rounds} 发独立白弹。</p>`:''}
-  `,btn('home','返回大厅')+btn('retry',startLabel(profile,'再次行动'),'gold-btn'),'wide result',false)
+  `,r.online?btn('team-leave','返回单机')+btn('team-room','返回队伍','gold-btn')+
+    (r.alive.length?btn('team-watch','观战队友','picked'):''):
+    btn('home','返回大厅')+btn('retry',startLabel(profile,'再次行动'),'gold-btn'),'wide result',false)
 }

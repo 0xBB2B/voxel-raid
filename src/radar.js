@@ -1,3 +1,4 @@
+import { teamColors } from './protocol.js'
 import { clamp, distance, TAU } from './util.js'
 import { emptyCache } from './raid.js'
 import { station, stairs, upper, inStation, floorHeight } from './station.js'
@@ -161,6 +162,10 @@ export class Radar {
         g.strokeStyle='#62ccff';g.lineWidth=3
         g.beginPath();g.arc(x,y,n*(big?.037:.079),0,TAU);g.stroke()
       }else marker(g,x,y,n*(big?.015:.038),'#62ccff','gem')
+    }
+    for(const a of r.teammates||[]){
+      if(a.result||layer&&upper(a)!==(layer===2))continue
+      marker(g,X(a.x),Z(a.z),n*(big?.014:.036),a.online?teamColors[a.id]:'#a3abb1','rect',String(a.id+1))
     }
     if(layer&&upper(p)!==(layer===2))return
     g.save()

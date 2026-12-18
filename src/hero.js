@@ -50,6 +50,7 @@ function boot(parent,side) {
   b.box(side*4.23,11.68,.07,.23,1.66,1.3,shadow)
   b.mesh(pivot)
   shade(pivot,0,0,1,11,15,.84)
+  return pivot
 }
 
 function helmet(parent) {
@@ -312,7 +313,7 @@ export function pulseModel(parent,kit=0,held=false) {
 export function operator(parent) {
   const obj = group(parent)
   obj.scale.setScalar(.056)
-  boot(obj,-1); boot(obj,1)
+  const legs=[boot(obj,-1),boot(obj,1)]
   const upper=group(obj)
   torso(upper)
   const head=helmet(upper)
@@ -339,7 +340,7 @@ export function operator(parent) {
     fist.box(-9.26+j*.91,-1.97,2.91,.75,1.18,.28,0x555942)
   }
   const glove=fist.mesh(device)
-  return {obj, equip(id,gear){
+  return {obj,legs,upper,head,hands, equip(id,gear){
     devices.forEach((model,i)=>{model.visible=i===id})
     glove.visible=id>=0
     if(id===pistol.id)glove.position.set(15.45,-2.54,0)

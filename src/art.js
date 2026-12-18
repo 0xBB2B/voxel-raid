@@ -21,6 +21,7 @@ const shapes = {
   map:'<path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/>',
   pin:'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
   time:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  squad:'<circle cx="9" cy="7" r="3.4"/><path d="M2 21v-3.5l3.4-4h7.2l3.4 4V21ZM15.5 3.9a3.4 3.4 0 0 1 0 6.6M17 14h1.8L22 18v3h-3"/>',
   user:'<circle cx="12" cy="7.6" r="4"/><path d="M4.5 21v-2.5l3-4H16l3.5 4V21Z"/>',
   next:'<path d="m9 5 7 7-7 7"/>',
   close:'<path d="M5 5l14 14M5 19 19 5"/>',

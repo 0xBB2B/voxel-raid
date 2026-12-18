@@ -5,6 +5,9 @@ import { clamp } from './util.js'
 const placements=new WeakMap()
 const contents=g=>g.list.concat(g.pending)
 const remember=(g,layout)=>placements.set(g.list,{ids:contents(g),layout})
+export function syncLayout(list,pending,layout){
+  remember({list,pending},layout)
+}
 const bottom=layout=>layout.reduce((rows,s)=>Math.max(rows,s.row+s.h),0)
 const overlaps=(a,b)=>a.col<b.col+b.w&&b.col<a.col+a.w&&a.row<b.row+b.h&&b.row<a.row+a.h
 const shapes=({w,h})=>w===h?[[w,h]]:[[w,h],[h,w]]

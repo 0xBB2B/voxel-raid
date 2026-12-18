@@ -1,3 +1,4 @@
+import { teamColors } from './protocol.js'
 import { Vector3 } from 'three'
 import { clamp, clockText, distance, fmt, wrapAngle } from './util.js'
 import { icon, coin } from './art.js'
@@ -13,6 +14,7 @@ export const keycap=key=>`<kbd>${key}</kbd>`
 const bar=id=>`<div class="bar"><i id="${id}"></i></div>`
 const ctrl=(id,symbol,label)=>`<button class="control ${id}" data-control="${id}" aria-label="${label}">${icon(symbol)}<span>${label}</span>${id==='heal'||id==='bag'?`<b id="count-${id}"></b>`:''}</button>`
 const markup=(r,touch)=>`
+  ${r.online?'<div id="fireteam"></div>':''}
   <div id="damage"></div>
   <canvas id="marks"></canvas>
   <div class="radar">
@@ -151,6 +153,15 @@ function indicators(g,w,h,u,camera,raid,warning) {
       g.shadowBlur=0
     }
   }
+  for(const a of raid.teammates||[]){
+    if(a.result)continue
+    const pt=proj(camera,a.x,a.y+a.eye+.76,a.z,w,h)
+    if(!pt)continue
+    const d=Math.round(distance(a,p))
+    if(d<1)continue
+    const title=p.aim>.56?d+' m':a.name+'　'+d+' m'
+    tag(g,pt[0],pt[1],u*.88,title,a.online?teamColors[a.id]:'#bbb',String(a.id+1))
+  }
   for(const e of raid.enemies){
     if(!e.hp||(!e.elite&&e.wind<=.22)||e.alert<=0&&distance(e,p)>(raid.scoped?raid.kit.range:20))continue
     const pt=proj(camera,e.x,e.ground?e.base+(e.boss?3.68:e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
@@ -269,6 +280,18 @@ export class HUD {
       if(el[id].textContent!==String(text))el[id].textContent=text
     }
     const fill=(id,v)=>{el[id].style.width=(100*clamp(v,0,1)).toFixed(1)+'%'}
+    if(el.fireteam){
+      const lag=r.link.id===0?'房主':r.link.ping==null?'连接中':r.link.ping+' ms'
+      const info=r.teammates.map(a=>[a.health,a.result,a.online]).join('/')+lag
+      if(this.teamInfo!==info){
+        this.teamInfo=info
+        el.fireteam.innerHTML=`<small>小队　·　${lag}</small>`+r.teammates.map(a=>{
+          const status=a.result==='win'?'撤离':a.result?'离场':!a.online?'离线':a.health
+          return `<div style="--ally:${teamColors[a.id]}"><b>${a.id+1}</b><span></span><strong>${status}</strong><i style="width:${clamp(a.health,0,100)}%"></i></div>`
+        }).join('')
+        el.fireteam.querySelectorAll('span').forEach((node,i)=>node.textContent=r.teammates[i].name)
+      }
+    }
     set('slots',r.used+' / '+r.capacity)
     for(const slot of Object.keys(armor))if(el[slot]){
       if(!p.gear[slot].hp)el[slot].parentElement.hidden=true
@@ -362,7 +385,7 @@ export class HUD {
     if(r.inspection)set('inspect-name',items[r.inspection.id].name)
     el.hint.hidden=!hints||r.elapsed>25&&!inside||!!r.action||!!r.nearby||!!r.extracting||p.aim>.5||!!r.inspection
     if(!el.hint.hidden) {
-      const basic='WASD 移动　 F 交互　 1 / 2 / 3 切换武器　 Q / E 探头　 Esc 暂停'
+      const basic='WASD 移动　 F 交互　 1 / 2 / 3 切换武器　 Q / E 探头　 Esc '+(r.online?'菜单':'暂停')
       const text=this.touch?'点按开火，长按连射，滑动转向':basic
       const lever='前往'+r.map.stationName+'二层，'+(this.touch?'点按拉闸':'按 F 拉闸　 M 地图')
       const floorHint=!second?'从大厅两侧楼梯上二层，沿黄线找电闸':

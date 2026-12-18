@@ -80,6 +80,7 @@ export class Sounds {
           sound(969,1683,.155,.18,'sine',.12)
         }
         break
+      case 'allyFire':sound(380,121,.11,.13,'triangle');sound(2700,370,.11,.09,'noise');break
       case 'hostile':sound(329,136,.28,.14,'sawtooth');sound(2400,350,.16,.17,'noise');break
       case 'impact':if(!e.hit)sound(2900,510,.095,.18,'noise');break
       case 'bossCast':

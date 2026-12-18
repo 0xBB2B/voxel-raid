@@ -1074,3 +1074,91 @@ body.turning #lobby,body.turning #overlay{opacity:0}
  .loadout-view footer .gold-btn{min-width:9em}
  .table-link span{font-size:.92em;gap:.27em}
 }
+
+/* 好友小队 */
+.lobby-doors{display:grid;grid-template-columns:1fr 1fr;gap:.7em}
+.lobby-doors .shop-link{padding:0;letter-spacing:.025em;gap:.42em}
+.team-link{background:linear-gradient(165deg,#244c4c,#153033);color:#94ffe0;border-color:#6af4cd77}
+.team-intro,.team-maps>button{position:relative;isolation:isolate;overflow:hidden;border:var(--thin);padding:1em 1.2em;background:#10222d}
+.team-intro{display:flex;flex-direction:column;gap:.2em}
+.team-intro .landscape,.team-maps .landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.team-intro:before,.team-maps>button:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,#0b1d28fc,#0a1c27a3 55%,#0a1c271f)}
+.team-intro strong{font-size:1.5em;font-weight:900;letter-spacing:.06em}
+.team-intro span,.team-maps small,.team-slot small{font-size:.87em;color:#c4d8df;font-weight:500}
+.team-form{display:grid;gap:.84em}
+.team-intro+.team-form{margin-top:1.1em}
+.team-form label{display:grid;gap:.49em;font-weight:bold;font-size:.95em;color:#ccdde3}
+.team-form input,.team-form textarea,.room-code{font:inherit;background:#0c1b24;color:white;border:var(--thin);padding:.77em .85em;width:100%;min-width:0;border-radius:.12em;user-select:text;-webkit-user-select:text;touch-action:auto}
+.team-form textarea{resize:vertical;max-height:19vh;line-height:1.4;overflow-wrap:anywhere}
+.team-form input:focus,.team-form textarea:focus{outline:1px solid var(--mint)}
+.team-form input::placeholder,.team-form textarea::placeholder{color:#8b9ba4;font-weight:500}
+.team-modes,.team-join,.team-layout{display:grid;grid-template-columns:1fr 1fr;gap:.75em}
+.team-modes{background:#0c1a23;gap:.2em;padding:.23em}
+.team-modes button{padding:.63em .25em;background:none;color:#adc3cd;font-weight:bold}
+.team-modes button[aria-pressed=true]{color:#85ffdc;background:#234244;box-shadow:inset 0 -2px var(--mint)}
+.team-join{grid-template-columns:minmax(0,1fr) auto}
+.team-join input{letter-spacing:.22em;font:750 1.04em var(--num)}
+.team-join input::placeholder{letter-spacing:.03em}
+.team-form p,.team-maps p{margin:0}
+.panel.team-panel{width:48em}
+.team-layout{gap:1.38em;grid-template-columns:1.1fr 1fr}
+.team-layout>section{min-width:0}
+.party,.team-maps{display:grid;gap:.56em}
+.room-code{display:flex;align-items:center;gap:.93em;padding:.43em .74em;font-weight:bold;justify-content:space-between;min-height:3.6em}
+.room-code b{font:800 1.56em var(--num);letter-spacing:.16em;color:var(--gold)}
+.room-code .btn{font-size:.88em;padding:.48em .87em;min-height:2.25em}
+.team-slot{display:flex;align-items:center;gap:.86em;padding:.53em .8em;min-height:3.8em;background:#11232c;border:var(--thin);border-left:3px solid var(--member)}
+.team-slot>b{display:grid;place-items:center;background:var(--member);color:#0f2027;font:800 .95em var(--num);width:2.27em;height:2.23em;flex:none}
+.team-slot>div{display:grid;gap:.17em;min-width:0}
+.team-slot strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-slot small{font-size:.8em}
+.team-slot>span{margin-left:auto;white-space:nowrap;font-size:.85em}
+.team-slot.vacant{border:1px dashed #91b4be42;color:#78939f;background:#101d2452}
+.vacant>b{color:#8ba7b2;background:#21313a}
+.vacant>span{margin:0}
+.team-maps h3{margin:0}
+.team-maps small{font-size:.78em}
+.team-maps>button{display:flex;align-items:center;text-align:left;flex-wrap:wrap;gap:.58em;padding:.92em;min-height:6em;border:2px solid transparent}
+.team-maps>button:disabled{cursor:default;filter:none;opacity:.72}
+.team-maps>button[aria-pressed=true]{border-color:var(--mint);opacity:1}
+.team-maps>button strong{font-size:1.22em}
+.team-maps>button .icon{margin-left:auto;color:var(--mint)}
+.team-stock{display:flex;align-items:center;gap:.64em;margin-top:.86em;padding-top:.92em;border-top:var(--thin)}
+.team-stock .cash{margin-right:auto}
+.team-stock .btn{font-size:.92em;padding-inline:1em}
+.team-stock .team-gallery{color:#ffb5a9;padding-inline:.76em}
+.team-panel footer .btn,.connect-panel footer .btn{padding-inline:1.22em}
+.team-panel footer p{color:var(--mint)}
+#fireteam{left:1.6em;top:15.3em;width:11.8em;display:grid;gap:.28em;color:white;pointer-events:none}
+#fireteam small{color:#daedfa;text-shadow:0 1px 3px #000;font-weight:700}
+#fireteam>div{position:relative;display:flex;align-items:center;background:linear-gradient(90deg,#0a1923ed,#0b1c26b3);padding:.32em .5em .38em .31em;gap:.52em;font-size:.86em}
+#fireteam b{color:#0a1720;background:var(--ally);display:grid;place-items:center;width:1.35em;height:1.35em;text-shadow:none;flex-shrink:0}
+#fireteam span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#fireteam strong{margin-left:auto;color:var(--ally);flex-shrink:0}
+#fireteam i{height:2px;background:var(--ally);position:absolute;bottom:0;left:0}
+body[data-screen=watch] #overlay{place-items:end center;background:none;backdrop-filter:none}
+.watch-bar{margin-bottom:4vh;padding:.69em 1em;background:#0d1f2bf0;display:flex;align-items:center;gap:.8em;max-width:98vw;flex-wrap:wrap;justify-content:center;border:var(--thin)}
+.watch-bar strong{color:var(--mint)}
+@media(max-aspect-ratio:4/5){
+  .team-layout{grid-template-columns:1fr;gap:.93em}
+  .team-maps{grid-template-columns:1fr 1fr}
+  .team-maps>button{min-height:5em;padding:.61em;font-size:.88em;gap:.36em}
+  .team-maps>button .icon{position:absolute;right:.49em;top:.39em}
+  .team-maps h3,.team-maps p{grid-column:1/-1}
+  .team-stock{flex-wrap:wrap;font-size:.88em}
+  .team-stock .btn{padding-inline:.52em}
+  .team-stock>b{display:none}
+  .panel.team-panel .panel-body,.panel.team-panel footer{padding:.87em 1em}
+  .team-panel footer p{width:100%;text-align:center}
+  .panel.team-panel footer{justify-content:center;gap:.56em}
+  .team-panel footer .btn{padding-inline:.83em}
+  #fireteam{font-size:.74em;top:13.65em;left:1.15em}
+  .team-form input,.team-form textarea{font-size:16px}
+}
+@media(max-height:540px) and (min-aspect-ratio:4/5){
+  .team-panel .panel-body{padding:.65em 1em}
+  .team-slot{min-height:2.9em;padding-block:.36em}
+  .team-maps>button{min-height:4.5em}
+  #fireteam{top:1.4em;left:14em;font-size:.75em}
+  .team-panel .panel-top,.team-panel footer{padding-block:.62em}
+}
