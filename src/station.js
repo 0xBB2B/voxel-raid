@@ -2,6 +2,9 @@
 export const floorHeight=4.5
 export const station={x:0,z:-63,w:40,d:30}
 export const stairs=[-13,13].map(x=>({x,z:station.z+2.5,w:4.4,d:9}))
+// 供电室从两侧楼梯的内墙延伸到南侧外墙。
+export const powerRoom={x:0,z:station.z+8.65,w:21.6,d:12.7}
+export const powerEntry=powerRoom.z-powerRoom.d/2
 export const inStation=p=>Math.abs(p.x)<station.w/2&&Math.abs(p.z-station.z)<station.d/2
 export const upper=p=>inStation(p)&&p.y>=floorHeight/2
 
@@ -46,24 +49,28 @@ export function buildStation(wall,caches,drones,winter){
     room(s*5.25,-4,5.5,.38,H)
     room(s*17.6,-2,4.8,.38,H)
     room(s*8,-13,.38,4,H,H)
-    room(s*8,1,.38,14,H,H)
-    room(s*8,13.5,.38,3,H,H)
+    room(s*8,-4,.38,4,H,H)
+    const sideWall=s*powerRoom.w/2
+    room(sideWall,2.5,.24,9,H-1,H+1)
+    room(sideWall,7.5,.24,1,H,H)
+    room(sideWall,13.5,.24,3,H,H)
     room(s*9.4,-2,2.8,.38,H,H)
     room(s*5,-4,6,.38,H,H)
     room(s*17.6,-2,4.8,.38,H,H)
     room(s*16,11,.5,4,2.15,H,'cabinet')
     room(s*10,-12,2,2.7,1.3,H,'cabinet')
-    room(s*2.35,2,1.16,5.4,2.95,H,'cabinet')
+    room(s*2.35,.36,1.16,2.8,2.95,H,'cabinet')
+    room(s*7.35,7.6+s*1.4,1.48,2.15,2.42,H,'cabinet')
     room(s*6.6,-10,1.22,5.1,2.35,0,'cabinet')
   }
-  room(0,6.2,7,.46,H,H)
+  room(0,powerEntry-Z,7,.46,H,H)
   room(0,6.5,5.9,1.28,1.27,0,'reception')
   room(0,1,2.8,3.7,2.78,0,'cabinet')
   room(0,-12,5.3,1.12,1.65,H,'cabinet')
   const side=winter?-1:1
   const lever={x:0,y:H,z:Z+11,name:'二层供电室',kind:'lever',code:'闸'}
   room(lever.x,11,1.12,.76,1.78,H,'lever')
-  for(const [x,z,up,rare] of [[-17.5,12],[18,4],[5,2,0,1],[-12,-12],[3,-12],[13,11,1,1],[-17,-12,1],[5.8,-12,1],[0,2,1,1],[-4,13,1,1]]){
+  for(const [x,z,up,rare] of [[-17.5,12],[18,4],[5,2,0,1],[-12,-12],[3,-12],[13,11,1,1],[-17,-12,1],[5.8,-12,1],[0,.36,1,1],[-4,13,1,1]]){
     caches.push({x:x*side,z:z+Z,y:up?H:0,kind:rare?'safe':'case'})
   }
   for(const [x,z,up,elite] of [[-6,10],[5,-7],[12,-7,1],[-5,3,1],[4.8,11,1,1]]){

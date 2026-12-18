@@ -8,7 +8,8 @@ import { cargoNames, lowHealth } from './raid.js'
 import { armor, armorLevels, columns, expansionCost, goldRounds, isRelic, items, protection, relicIds, secureCapacity, tiers, upgrades, worth, kits, canClaimPistol, pistol, knife, warehouseCapacity, warehousePrices } from './progress.js'
 import { clockText, fmt } from './util.js'
 import { keycap } from './hud.js'
-import { atSlot, inDepot, itemSize, outfit, preferredSlot, priceOf, repairPrice, warehouse, warehouseColumns, weapons } from './warehouse.js'
+import { atSlot, inDepot, outfit, preferredSlot, priceOf, repairPrice, warehouse, warehouseColumns, weapons } from './warehouse.js'
+import { itemTip } from './item-tip.js'
 import { galleryContent } from './gallery.js'
 
 const gradeName=level=>({3:'蓝色',4:'紫色',5:'金色'})[level]
@@ -44,7 +45,7 @@ export function guide(touch){
     <p>大厅点「好友组队」可与 1 至 3 名好友合作。房主选图，全员准备后出发。联机时菜单不会暂停，队友互不伤害。一人拉闸，全队通电。各自撤离后可以观战，房主离开会结束房间。</p>
     <p>宝箱和哨兵每局随机布置。困难模式的二层供电室可能有熔炉督军。横移躲开锁定连射，离开红圈避开三联轰炸和冲锋震地。击败后搜索战利箱。金弹放进背包后，关箱打开背包即可装入口袋，也能整盒带出。</p>
     <p>普通哨兵开火后很快就会命中。重装哨兵会标出炮弹落点，看到警报请离开红圈。炮弹撞到障碍会提前爆炸，墙和楼板能挡住爆炸伤害。</p>
-    <p>搜物资、整理背包和查看地图时，行动仍在继续，哨兵也会攻击。关箱会保留搜索进度，已发现的物品可以先拿走。</p>
+    <p>${touch?'长按物品':'鼠标移到物品上'}可查看名称和价值。搜物资、整理背包和查看地图时，行动仍在继续，哨兵也会攻击。关箱会保留搜索进度，已发现的物品可以先拿走。</p>
     <p>命中步行哨兵头部或飞行哨兵正面的红色目镜，可造成 1.5 倍伤害，并响起特别的命中音效。</p>
     <p>在补给商店的「弹药补给」免费领白弹或购买其他等级的子弹。进仓库拖到人物口袋，每格最多放 120 发同级弹药或 6 个医疗包。主武器最多带 ${ammoLimit} 发。主武器从左到右用弹，跳过空格和药包。出发前可拖动口袋里的弹药调整顺序。</p>
     <p>医疗包需在补给商店购买并放入口袋，使用后回复 ${medkit.heal} 点生命。</p>
@@ -85,16 +86,12 @@ function itemCard(id,index,action='',place=null){
   const item=items[id],[rarity,color]=tiers[item.tier]
   const hint={take:'拾取',swap:'放回',store:'存入安全箱',retrieve:'取回背包'}[action]||''
   const attr=action?`data-action="${action}-${index}"`:''
-  const size=place||item
   const tag=action?'button':'div'
-  const title=`${hint} ${rarity}色 · ${item.name} · 占 ${size.w*size.h} 格`
-  const content=`${itemArt(item.art)}<b>${item.name}</b><small>${cash(item.price)}</small>`
-  return `<${tag} ${attr} class="item ${place?'packed':''}"
+  return `<${tag} ${attr} class="item ${place?'packed':''}" ${itemTip(item.name,item.price)}
     ${place?`data-cargo="${index}" draggable="false"`:''}
     ${action==='store'&&id===goldRounds?'data-equip="pack-rounds"':''}
-    style="--tier:${color};${place?gridStyle(place):''}" ${place?'aria-description':'title'}="${title}">
-    <span class="rarity">${rarity}</span><i>${size.w}×${size.h}</i>
-    ${place?`<span class="packed-content">${content}</span>`:content}
+    style="--tier:${color};${place?gridStyle(place):''}" aria-label="${hint} ${rarity}色 · ${item.name} · 价值 ${item.price}">
+    ${itemArt(item.art)}
   </${tag}>`
 }
 
@@ -105,19 +102,23 @@ function inventory(list) {
 function gearStatus(slot,part){
   return part.level?`${gradeName(part.level)} · ${part.hp} / ${armor[slot].durability[part.level]}`:'未穿戴'
 }
+function gearTip(slot,part){
+  return part.level?itemTip(gradeName(part.level)+armor[slot].name,priceOf({type:'gear',id:slot,...part})):''
+}
 
 export function loadout(p){
   const primary=kits[p.equipped]===pistol?null:kits[p.equipped]
   const ammo=carriedAmmo(p),grade=ammoGrades[ammo.grade],total=ammoCount(ammo)
   const side=p.sidearm
-  const part=(verb,art,name,detail,color='#b8ccdc')=>`<button class="worn-part" data-action="${verb}" style="--tier:${color}">
+  const part=(verb,art,name,detail,color='#b8ccdc',tip='')=>`<button class="worn-part" data-action="${verb}" style="--tier:${color}" ${tip}>
     ${art}<span>${name}<b>${detail}</b></span>${icon('next')}</button>`
   const slot=(n,title,k,detail,verb,available=true)=>{
     const el=verb?'button':'div'
-    return `<${el} class="weapon-slot ${available?'':'vacant'}" ${verb?`data-action="${verb}"`:''} style="--kit:${k?.color||'#82f9d6'}">
+    return `<${el} class="weapon-slot ${available?'':'vacant'}" ${verb?`data-action="${verb}"`:''} style="--kit:${k?.color||'#82f9d6'}"
+      ${k?itemTip(k.name,k.price):''} aria-label="${title} ${k?.name||'未装备'} ${detail}">
       <div><small>${n}</small>${title}${verb?icon('next'):icon('check')}</div>
       ${k?weaponArt(k):'<span class="empty-weapon">＋</span>'}
-      <strong>${k?.name||'未装备'} <em>${detail}</em></strong>
+      <strong>${k?'':'未装备'}<em>${detail}</em></strong>
     </${el}>`
   }
   return `<section class="loadout-view" aria-label="出战装备">
@@ -127,7 +128,7 @@ export function loadout(p){
     </header>
     <section class="gear-parts">
       <h3>${badge} 独行者 <small>Lv. ${1+Math.floor(p.xp/500)}</small></h3>
-      ${Object.entries(p.gear).map(([key,g])=>part('stash',gearArt(key,g.level),armor[key].name,gearStatus(key,g),tiers[g.level-1]?.[1])).join('')}
+      ${Object.entries(p.gear).map(([key,g])=>part('stash',gearArt(key,g.level),armor[key].name,gearStatus(key,g),tiers[g.level-1]?.[1],gearTip(key,g))).join('')}
       <div class="loadout-pockets"><div>口袋 · 医疗包 ${carriedMeds(p)}　${total?'首发'+grade.name+' · '+total+' 发':'无主弹'}</div>${pocketRow(p.pockets,null,'loadout')}</div>
       ${part('shop-upgrade',icon('pack'),'行动背包',upgrades[0].values[p.levels[0]]+' 格 · 安全箱 '+secureCapacity+' 格')}
     </section>
@@ -156,9 +157,10 @@ function weaponShop(p){
     const count=p.reserve.filter(s=>s.type==='gun'&&s.id===k.id).length
     const text=active?icon('check')+'已装备':free?(count?'从仓库装备':'免费领取'):available?'购买入库 '+cash(k.price):'还差 '+cash(k.price-p.money)
     const info=fixed?'距离 '+k.range+' 米':k===pistol?'独立白弹 '+pistol.rounds+' 发':
-      sizeLabel({type:'gun',id:k.id})+' · 弹匣 '+k.charge+' 发 · 库存 '+count
-    return `<button class="kit ${active?'equipped':''}" data-action="${free?'claim':'gun'}-${k.id}" style="--kit:${k.color||'#82f9d6'}" ${active||!available?'disabled':''}>
-      <b>${k.name}${k.tag?`<small>${k.tag}</small>`:''}</b>
+      '弹匣 '+k.charge+' 发 · 库存 '+count
+    return `<button class="kit ${active?'equipped':''}" data-action="${free?'claim':'gun'}-${k.id}" style="--kit:${k.color||'#82f9d6'}" ${active||!available?'disabled':''}
+      ${itemTip(k.name,k.price)} aria-label="${k.name} ${info} ${k.price||0} 行动币">
+      <b>${k.tag||'近战'}</b>
       ${weaponArt(k)}<span>${info}</span><div>${text}</div>
     </button>`
   }
@@ -171,8 +173,8 @@ function weaponShop(p){
 
 function materialCard({id,count,owned}){
   const item=items[id],missing=count-owned
-  return `<div class="material" style="--tier:${tiers[item.tier][1]}">
-    ${itemArt(item.art)}<b>${item.name}</b>
+  return `<div class="material" style="--tier:${tiers[item.tier][1]}" ${itemTip(item.name,item.price)} aria-label="${item.name}">
+    ${itemArt(item.art)}
     <span>${fmt(owned)} / ${count}</span>
     <strong class="${missing>0?'negative':'positive'}">${missing>0?'缺 '+missing:icon('check')+'齐全'}</strong>
   </div>`
@@ -211,8 +213,8 @@ function ammoShop(p,quantity){
   const rows=ammoGrades.map(({name,color,price},i)=>{
     const n=p.reserve.reduce((total,s)=>total+(s.type==='ammo'&&s.id===i?s.count:0),0)
     const cost=price*quantity
-    return `<div class="ammo-row" style="--tier:${color}">
-      ${ammoArt}<div class="ammo-spec"><strong>${name}</strong>
+    return `<div class="ammo-row" style="--tier:${color}" ${itemTip(name,price)} aria-label="${name}">
+      ${ammoArt}<div class="ammo-spec"><strong>${name[0]}色</strong>
         <small>${price?price+' 币 / 发':'免费'}</small></div>
       <span class="stock">库存 ${fmt(n)} 发</span>
       <span class="carry-count">随身 ${ammo.counts[i]} 发</span>
@@ -229,21 +231,21 @@ function ammoShop(p,quantity){
 
 function armorShop(p){
   const options=Object.entries(armor).map(([slot,type])=>`<section>
-      <h3><span>${icon(slot)}${type.name}　${sizeLabel({type:'gear',id:slot})}</span><small>${p.gear[slot].level?'已穿戴'+gradeName(p.gear[slot].level):'未穿戴'}</small></h3>
+      <h3><span>${icon(slot)}${type.name}</span><small>${p.gear[slot].level?'已穿戴'+gradeName(p.gear[slot].level):'未穿戴'}</small></h3>
       ${armorLevels.map(level=>{
         const price=type.prices[level]
         const count=p.reserve.filter(s=>s.type==='gear'&&s.id===slot&&s.level===level).length
-        return `<div class="gear-row" style="--tier:${tiers[level-1][1]}">
+        return `<div class="gear-row" style="--tier:${tiers[level-1][1]}" ${itemTip(gradeName(level)+type.name,price)}>
           ${gearArt(slot,level)}
-          <div><strong>${gradeName(level)}${type.name} · 库存 ${count}</strong><small>耐久 ${type.durability[level]}　减伤 ${protection[level]}%</small></div>
+          <div><strong>${gradeName(level)} · 库存 ${count}</strong><small>耐久 ${type.durability[level]}　减伤 ${protection[level]}%</small></div>
           ${btn('armor-'+slot+'-'+level,'购买 '+cash(price),'gear-price',price>p.money)}
         </div>`
       }).join('')}
     </section>`).join('')
   const meds=p.reserve.reduce((n,s)=>n+(s.type==='med'?s.count:0),0)
   return shopFrame(p,'armor',`
-    <div class="shop-intro">
-      <div class="med-stock">${icon('med')}<div><b>医疗包　库存 ${meds} 个</b><small>每格 ${medkit.stack} 个 · 每个回复 ${medkit.heal} 生命</small></div></div>
+    <div class="shop-intro" ${itemTip('医疗包',medkit.price)} aria-label="医疗包">
+      <div class="med-stock">${icon('med')}<div><b>库存 ${meds} 个</b><small>每格 ${medkit.stack} 个 · 每个回复 ${medkit.heal} 生命</small></div></div>
       <div class="med-orders">${[1,6,30].map(n=>btn('medkit-'+n,n+' 个 '+cash(medkit.price*n),'med-buy',p.money<medkit.price*n)).join('')}</div>
     </div>
     <div class="split armor-list">${options}</div>
@@ -279,7 +281,8 @@ function pocketRow(pockets,selection,view='stash'){
     const key='p'+i,info=s&&describe(s),label=info?info.name+' '+info.tag:'空口袋'
     const attr=view==='raid'?'':`data-target="${key}" ${s?'data-from="'+key+'"':''} data-action="${view==='stash'?'focus-'+key:'stash'}" aria-pressed="${selection===key}"`
     const tag=view==='raid'?'div':'button'
-    return `<${tag} class="pocket${first===i?' feeding':''}" ${attr} style="--tier:${info?.color||'#8ca1ac'}" aria-label="口袋 ${i+1} · ${label}">
+    return `<${tag} class="pocket${first===i?' feeding':''}" ${attr} ${s?itemTip(info.name,priceOf(s)):''}
+      style="--tier:${info?.color||'#8ca1ac'}" aria-label="口袋 ${i+1} · ${label}">
       <i>${i+1}</i>${info?info.art+'<small>'+info.tag+'</small>':'<span>＋</span>'}
     </${tag}>`
   }).join('')+'</div>'
@@ -289,23 +292,19 @@ function outfitSlot(p,key,selection){
   const item=atSlot(p,key),info=item&&describe(item)
   const name=outfit[key],label=info?info.name:'未装备'
   return `<button class="outfit-slot" data-target="${key}" ${item?'data-from="'+key+'"':''} data-action="focus-${key}"
-    style="--tier:${info?.color||'#8098a5'}" aria-pressed="${selection===key}">
+    style="--tier:${info?.color||'#8098a5'}" aria-pressed="${selection===key}" aria-label="${name} · ${label}" ${item?itemTip(info.name,priceOf(item)):''}>
     <small>${name}</small>${info?info.art:'<span>＋</span>'}
-    <b>${label}${info?.tag?'<em>'+info.tag+'</em>':''}</b>
+    ${info?.tag?'<em>'+info.tag+'</em>':''}
   </button>`
 }
 
-function sizeLabel(item){
-  const [w,h]=itemSize(item)
-  return item.type==='gun'?h+'×'+w:w+'×'+h
-}
 function stockTile(s,selection){
   const {name,tag,art,color}=describe(s)
-  const size=sizeLabel(s),draggable=inDepot(s.key)
+  const draggable=inDepot(s.key)
   return `<button class="stock-cell ${s.size>1?'oversize':''}" data-action="focus-${s.key}" ${draggable?`data-from="${s.key}" data-equip="wear-${s.key}"`:''}
-      aria-label="${name} ${tag} · ${size}" aria-pressed="${selection===s.key}"
+      aria-label="${name} ${tag}" ${itemTip(name,priceOf(s))} aria-pressed="${selection===s.key}"
       style="--tier:${color};${s.col==null?'':gridStyle(s)}">
-      ${art}<b>${name}</b>${tag?'<small>'+tag+'</small>':''}${s.size>1?'<i>'+size+'</i>':''}</button>`
+      ${art}${tag?'<small>'+tag+'</small>':''}</button>`
 }
 function stockDetails(p,key,item){
   if(!item)return `<aside class="stock-info"><p>右键直接装备，也可拖到对应栏位。口袋从左到右用弹，每格 ${ammoStack} 发同级子弹或 ${medkit.stack} 个医疗包。</p></aside>`
@@ -328,8 +327,8 @@ function stockDetails(p,key,item){
   }
   const price=priceOf({...item,count:item.type==='item'?1:item.count})
   const sale=item.type==='item'?'出售一件':item.count>1?'出售这叠':'出售'
-  return `<aside class="stock-info" style="--tier:${color}"><div class="stock-art">${art}</div>
-     <div class="stock-name"><b>${name}　${sizeLabel(item)}</b><p>${info}${item.type==='item'?' · 共 '+p.stash[item.id]+' 件':''}</p></div>
+  return `<aside class="stock-info" style="--tier:${color}"><div class="stock-art" ${itemTip(name,priceOf(item))}>${art}</div>
+     <div class="stock-name"><p>${info}${item.type==='item'?' · 共 '+p.stash[item.id]+' 件':''}</p></div>
      <div class="stock-actions">${actions}${btn('trade-'+key,sale+' '+cash(price),'trade-btn')}</div>
   </aside>`
 }
@@ -372,7 +371,7 @@ function container(r,zone,action,title,symbol,capacity){
     if(i<list.length)return itemCard(list[i],i,action,place)
     const scanning=i===list.length
     return `<div class="unknown ${scanning?'scanning':''}" style="${gridStyle(place)}">
-      <i>${place.w}×${place.h}</i>${scanning?icon('search'):'<strong>?</strong>'}
+      ${scanning?icon('search'):'<strong>?</strong>'}
       <span>${scanning?'搜索中':'待搜索'}</span></div>`
   })
   return `<section class="cargo cargo-${zone}" data-zone="${zone}">
@@ -387,14 +386,13 @@ function carriedGear(r){
   const carried=[r.primary,r.sidearm?pistol:null,r.blade?knife:null]
   const slots=carried.map((weapon,i)=>{
     const label=['主武器','副武器','近战武器'][i]
-    return `<div class="raid-weapon${r.slot===i+1?' current':''}">
+    return `<div class="raid-weapon${r.slot===i+1?' current':''}" ${weapon?itemTip(weapon.name,weapon.price):''} aria-label="${label} ${weapon?.name||'未装备'}">
       <span>${i+1}　${label}</span>
       ${weapon?weaponArt(weapon):'<em>—</em>'}
-      <b>${weapon?.name||'未装备'}</b>
     </div>`
   }).join('')
   const gear=Object.entries(r.player.gear).map(([slot,part])=>
-    `<div style="--tier:${tiers[part.level-1]?.[1]||'#96aab7'}">${gearArt(slot,part.level)}<span>${armor[slot].name}<b>${gearStatus(slot,part)}</b></span></div>`).join('')
+    `<div style="--tier:${tiers[part.level-1]?.[1]||'#96aab7'}" ${gearTip(slot,part)}>${gearArt(slot,part.level)}<span>${armor[slot].name}<b>${gearStatus(slot,part)}</b></span></div>`).join('')
   return `<section class="cargo supplies">
     <h3><span>${icon('vest')}随身装备</span><small>医疗包 × ${r.player.meds}</small></h3>
     <div class="raid-weapons">${slots}</div>
@@ -465,7 +463,7 @@ export function resultPanel(r,entry,profile){
   const text={win:'成功撤离',down:'行动失败',timeout:'撤离超时',abandon:'已放弃行动'}[r.result]
   return panel(text,win?'crown':'exit',`
     <div class="final-title ${win?'positive':'negative'}">${win?'物资已成功带出':r.secure.length?'仅带出安全箱内的物资':'随身物品已全部掉落'}</div>
-    ${collected.length?`<p class="collected">${icon('gem')} 已存入收藏室　${collected.map(id=>items[id].name).join('、')}</p>`:''}
+    ${collected.length?`<p class="collected">${icon('gem')} 已存入收藏室　${collected.length} 件</p>`:''}
     <div class="summary">
       <div><span>行动用时</span><b>${clockText(entry.duration)}</b></div>
       <div><span>击毁哨兵</span><b>${r.kills}</b></div>
@@ -478,11 +476,11 @@ export function resultPanel(r,entry,profile){
     </div>`:''}
     <h3>${win?'随身装备':'掉落装备'}</h3>
     <div class="carried">
-      ${r.guns.map(k=>`<span>${icon('bolt')}${k.name}</span>`).join('')}
+      ${r.guns.map(k=>`<span ${itemTip(k.name,k.price)} aria-label="${k.name}">${weaponArt(k)}</span>`).join('')}
       <span>${icon('rounds')}主武器子弹 ${ammoCount(r.ammunition)} 发</span>
-      <span>${icon('med')}医疗包 ${r.player.meds} 个</span>
+      <span ${itemTip('医疗包',r.player.meds*medkit.price)}>${icon('med')}${r.player.meds} 个</span>
       ${Object.entries(r.player.gear).filter(([,part])=>part.level).map(([slot,part])=>
-        `<span>${icon(slot)}${gradeName(part.level)}${armor[slot].name}${win?' · 耐久 '+part.hp:''}</span>`).join('')}
+        `<span ${gearTip(slot,part)}>${icon(slot)}${gradeName(part.level)}${win?' · 耐久 '+part.hp:''}</span>`).join('')}
     </div>
     <h3>${win?'背包带出':'背包掉落'}　${r.bag.length} 件 ${cash(worth(r.bag))}</h3>
     ${r.bag.length?inventory(r.bag):'<p>行动背包为空。</p>'}

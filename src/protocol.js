@@ -1,5 +1,5 @@
-// 修改不兼容的消息格式时同步更新版本，旧网页会收到刷新提示。
-export const protocol=2
+// 客户端与服务器按相同的种子构建地图，碰撞布局和消息格式都需要匹配。
+export const protocol=3
 export const roomSize=4
 export const reconnectSeconds=60
 export const tickDuration=1/60

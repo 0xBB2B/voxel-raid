@@ -5,7 +5,7 @@ import { ammoCount, ammoDamage, ammoGrades, ammoStack, carriedAmmo, carriedMeds,
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
-import { free, direction, enemyHit, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
+import { bossBody, free, direction, enemyHit, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
 import { armor, byValue, generateLoot, goldRounds, isRelic, items, kits, knife, occupied, pistol, protection, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
@@ -52,7 +52,7 @@ export class Raid {
     this.enemies=shared?.enemies??this.world.drones.map((e,id)=>{
       const baseHp=e.boss?bossHealth:e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
       const hp=baseHp*(enemyHealthScale[teamSize]??1)
-      return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+1.56,hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
+      return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+(e.boss?bossBody.aim:1.56),hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
         heading:id===0?Math.PI:this.rand()*6.28,phase:this.rand()*6.28,waypoint:null,wait:.65+this.rand()*1.55,wind:0,flash:0,
         path:[],planAt:0,callAt:0,...(e.boss?{cast:null,turn:0}:{})}
     })
@@ -503,7 +503,7 @@ export class Raid {
   }
   remember(e,target,seconds){
     if(e.alert<=0){
-      e.cooldown=this.map.hard?(e.elite?.75:.65):1.2
+      e.cooldown=e.boss?.58:this.map.hard?(e.elite?.75:.65):1.2
       e.planAt=0
       e.waypoint=null
     }
@@ -596,7 +596,7 @@ export class Raid {
     for(const e of this.enemies) {
       if(!e.hp)continue
       const x0=e.x,z0=e.z
-      const height=e.boss?1.96:e.elite?1.73:e.ground?1.38:1.49+Math.sin(this.elapsed*2.4+e.phase)*.114
+      const height=e.boss?bossBody.aim:e.elite?1.73:e.ground?1.38:1.49+Math.sin(this.elapsed*2.4+e.phase)*.114
       e.y=e.base+height
       e.flash=Math.max(0,e.flash-dt)
       e.alert=Math.max(0,e.alert-dt)

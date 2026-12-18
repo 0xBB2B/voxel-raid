@@ -6,7 +6,7 @@ import { atSlot, moveStock, purchase, repair, repairPrice } from '../src/warehou
 import { buyAmmo, buyArmor, buyMedkit, equip, owned } from './prepare.js'
 import { maps } from '../src/maps.js'
 import { floorHeight, station } from '../src/station.js'
-import { direction, free, rayBox, visible, wallDistance } from '../src/physics.js'
+import { direction, free, rayBox, visible, wallDistance, wardenScale } from '../src/physics.js'
 import { armor, buy, columns, generateLoot, goldRounds, items, kits, newProfile, occupied, pack, readProfile, sell, settle, tiers, worth } from '../src/progress.js'
 import { distance, random } from '../src/util.js'
 
@@ -600,7 +600,7 @@ function advance(r,point){
       .sort((a,b)=>distance(a,p)-distance(b,p))[0]
     if(enemy&&!r.action){
       p.yaw=Math.atan2(enemy.x-p.x,p.z-enemy.z)
-      const targetY=enemy.boss?enemy.base+2.65:enemy.y
+      const targetY=enemy.boss?enemy.base+24.8*wardenScale(true,true):enemy.y
       p.pitch=Math.atan2(targetY-r.eye.y,distance(p,enemy))
       r.step(1/60,{aim:true,fire:true})
     }else{

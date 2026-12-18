@@ -1,6 +1,6 @@
 import { distance, inside, random } from './util.js'
-import { free } from './physics.js'
-import { inStation, stairs, station } from './station.js'
+import { bossBody, free } from './physics.js'
+import { inStation, powerRoom, stairs, station } from './station.js'
 
 export const bossChance=.35
 
@@ -29,7 +29,7 @@ export function populate(world,seed,boxes,guards){
     for(const c of floor){
       const spot=draw(spots)
       let x=spot.x+offset(.72),z=spot.z+offset(.62)
-      if(up&&spot.z===-52){x=Math.sign(x)*(10.2+rng()*4.1);z=-50.4+offset(.62)}
+      if(up&&spot.z===-52){x=Math.sign(x)*(12.2+rng()*2.1);z=-50.4+offset(.62)}
       if(up&&spot.z===-50){x=Math.sign(x)*(4.38+rng()*.52);z=-50.1+offset(.29)}
       if(up&&spot.x===0)x=offset(.27)
       caches.push({...c,x,z})
@@ -54,8 +54,9 @@ export function populate(world,seed,boxes,guards){
   for(const guard of guards){
     const indoor=inStation(guard),b=room(guard)?draw(rooms):null
     const sentry=indoor&&guard.base>0&&guard.elite
-    const r=sentry&&boss?1.08:guard.elite?.77:guard.ground?.64:.54
-    const accessible=p=>free(walls,p.x,p.z,guard.base,guard.elite?2.8:2.2,r+.12)&&
+    const r=sentry&&boss?bossBody.radius:guard.elite?.77:guard.ground?.64:.54
+    const height=sentry&&boss?bossBody.height:guard.elite?2.8:2.2
+    const accessible=p=>free(walls,p.x,p.z,guard.base,height,r+.12)&&
       !caches.some(c=>c.y===guard.base&&distance(p,c)<2)&&
       !drones.some(e=>e.base===guard.base&&distance(p,e)<(indoor||b?4:12))
     for(let i=0;i<160;i++){
@@ -68,7 +69,7 @@ export function populate(world,seed,boxes,guards){
         d.x=station.x+offset(station.w/2-1.5)
         d.z=station.z+offset(station.d/2-1.5)
         if(stairs.some(s=>inside(d.x,d.z,s,1.2))||distance(d,lever)<6||
-           d.base&&Math.abs(d.x)<8&&d.z>lever.z-5)continue
+           d.base&&inside(d.x,d.z,powerRoom))continue
       }else if(b){
         d.x=b.x+offset(b.w/2-1.55)
         d.z=b.z+offset(b.d/2-1.55)

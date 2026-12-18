@@ -6,7 +6,7 @@ import { Radar } from './radar.js'
 import { blastRadius, cargoNames, emptyCache, extractTime, lowHealth } from './raid.js'
 import { armor, items, tiers, worth } from './progress.js'
 import { ammoGrades } from './ammo.js'
-import { visible } from './physics.js'
+import { bossBody, visible } from './physics.js'
 import { bossName } from './boss.js'
 import { inStation, upper } from './station.js'
 
@@ -164,7 +164,7 @@ function indicators(g,w,h,u,camera,raid,warning) {
   }
   for(const e of raid.enemies){
     if(!e.hp||(!e.elite&&e.wind<=.22)||e.alert<=0&&distance(e,p)>(raid.scoped?raid.kit.range:20))continue
-    const pt=proj(camera,e.x,e.ground?e.base+(e.boss?3.68:e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
+    const pt=proj(camera,e.x,e.ground?e.base+(e.boss?bossBody.height+.27:e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
     if(!pt||!visible(raid.world.walls,raid.eye,e))continue
     const [x,y]=pt
     g.font='800 '+14*u+'px sans-serif';g.shadowBlur=4

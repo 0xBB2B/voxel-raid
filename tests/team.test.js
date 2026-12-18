@@ -82,6 +82,22 @@ test('各人数下哨兵子弹和重装炮弹均为单人的 1.5 倍，护甲在
   }
 })
 
+test('联机督军追击楼上队员，队友收到同一套机柜位置、侧移坐标和锁定预警',()=>{
+  const b=squadBattle(1,2,0),r=b.lead,e=r.boss
+  for(const a of r.enemies)if(!a.boss)a.hp=0
+  Object.assign(b.seats[1].raid.player,{x:-5.1,y:floorHeight,z:-59.7})
+  run(b,42)
+  assert.ok(Math.abs(e.x-e.home.x)>1)
+  assert.equal(e.cast.id,'salvo')
+  for(const seat of b.seats){
+    const frame=copy(snapshot(b.world(),seat,true))
+    const client=new TeamRaid(newProfile(),{map:1,seed:0,primary:0,frame},{id:seat.member.id})
+    assert.ok(Math.hypot(e.x-client.boss.x,e.z-client.boss.z)<.001)
+    assert.deepEqual(client.boss.cast,e.cast)
+    assert.deepEqual(client.world.walls.filter(w=>w.type==='cabinet'),r.world.walls.filter(w=>w.type==='cabinet'))
+  }
+})
+
 test('联机督军的连射、轰炸、冲锋震地各按 1.5 倍结算',()=>{
   for(const [turn,damage] of [15,48,64].entries()){
     const b=squadBattle(1,3,0),r=b.lead

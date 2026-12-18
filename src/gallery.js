@@ -2,6 +2,7 @@ import * as T from 'three'
 import { icon } from './art.js'
 import { disposeTree } from './blocks.js'
 import { itemArt } from './items.js'
+import { itemTip } from './item-tip.js'
 import { collected, items, relicIds } from './progress.js'
 import { exhibitLights, relicModel } from './relics.js'
 import { clamp } from './util.js'
@@ -16,8 +17,8 @@ export function roomContent(p){
     </header>
     ${relicIds.map((id,i)=>{
       const item=items[id],owned=collected(p,id)
-      return `<button data-action="catalog-${id}" class="table-link ${owned?'owned':''}" style="--accent:${item.accent}">
-        <span><small>${String(i+1).padStart(2,'0')}</small> ${item.name}</span>
+      return `<button data-action="catalog-${id}" class="table-link ${owned?'owned':''}" style="--accent:${item.accent}" ${itemTip(item.name,item.price)} aria-label="${item.name}">
+        <span><small>${String(i+1).padStart(2,'0')}</small> ${item.category}</span>
         <em>${owned?'已收藏 · 库存 '+p.stash[id]:icon('lock')+' 未收藏'}</em>
       </button>`
     }).join('')}
@@ -33,8 +34,8 @@ export function galleryContent(p){
       <h3>红色藏品 <span>已收集 ${count} / ${relicIds.length}</span></h3>
       <label class="relic-search">${icon('search')}<input type="search" aria-label="检索藏品" placeholder="搜索名称或类别" autocomplete="off"></label>
       <div class="catalog-list">
-        ${relicIds.map(id=>`<button data-relic="${id}" style="--accent:${items[id].accent}">
-          ${itemArt(items[id].art)}<span>${items[id].name}<small>${items[id].category}</small></span>
+        ${relicIds.map(id=>`<button data-relic="${id}" style="--accent:${items[id].accent}" ${itemTip(items[id].name,items[id].price)} aria-label="${items[id].name}">
+          ${itemArt(items[id].art)}<span>${items[id].category}</span>
           <em>${collected(p,id)?'× '+p.stash[id]:icon('lock')}</em>
         </button>`).join('')}
       </div>
@@ -46,7 +47,7 @@ export function galleryContent(p){
         <small>${icon('turn')} 拖动旋转</small>
         <button class="reset-view" aria-label="重置视角" title="重置视角">${icon('reload')}</button>
       </div>
-      <h3><span class="relic-name"></span><small class="relic-size"></small></h3>
+      <h3 class="relic-category"></h3>
       <p class="story"></p>
     </section>
   </div>`
@@ -98,8 +99,9 @@ export function createGallery(){
       for(const btn of buttons)btn.setAttribute('aria-pressed',String(+btn.dataset.relic===id))
       find('.serial').textContent='NO. '+String(relicIds.indexOf(id)+1).padStart(2,'0')
       find('.ownership').textContent=collected(p,id)?'已收藏 · 库存 '+p.stash[id]:'未收藏 · 预览'
-      find('.relic-name').textContent=item.name
-      find('.relic-size').textContent=item.category+'　'+item.w+' × '+item.h+' 格'
+      canvas.dataset.itemName=item.name
+      canvas.dataset.itemValue=item.price
+      find('.relic-category').textContent=item.category
       find('.story').textContent=item.story
     }
     buttons.forEach(btn=>btn.addEventListener('click',()=>select(+btn.dataset.relic)))

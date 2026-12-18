@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Blocks, canvasTexture, glow } from './blocks.js'
-import { floorHeight, stairs, station } from './station.js'
+import { floorHeight, powerEntry, stairs, station } from './station.js'
 import { relay } from './scenery.js'
 
 const iron=0x263943,steel=0x45606b,amber=0xffae27,cream=0xd5d9cf,light=0xffebae
@@ -116,8 +116,9 @@ export function stationModel(scene,world){
     glow(group,side*19.75,10.55,Z+14.5,2.15,0xff412a,.52)
     b.box(side*6.29,0,Z+15.71,.32,8.9,.23,accent)
     b.box(side*5.5,0,Z+15.71,.15,8.9,.23,accent)
-    b.box(side*4.53,H+.02,Z+11.1,.13,.03,5,amber)
-    b.box(side*4.53,H+.02,Z+1,.13,.03,10,amber)
+    b.box(side*4.53,H+.02,Z-1.1,.13,.03,5.8,amber)
+    for(let j=0;j<6;j++)b.box(side*4.53,H+.02,powerEntry+1+j*1.7,.13,.03,1.1,amber)
+    for(let j=0;j<3;j++)b.box(side*(5.4+j*1.28),H+.02,powerEntry,.85,.03,.18,amber)
     for(let j=0;j<3;j++){
       b.box(side*2.8,H+.06,Z+14.12-j*.44,.14,3.78,.13,steel)
       b.box(side*2.8,H+3.66-j*.17,Z+12.49,.14,.13,3.6,steel)
@@ -166,7 +167,7 @@ export function stationModel(scene,world){
   sign(group,'南门出口  ↑',0,3.86,Z+14.64,3.8,.67,Math.PI,'#78e5cf')
   sign(group,'供电室    ↑',0,H+3.15,Z-4.21,3.87,.81,Math.PI)
   sign(group,'⚡  撤离电源',0,H+3.12,Z+11,5.18,.91,Math.PI)
-  sign(group,'←  供电室  →',0,H+2.74,Z+5.94,4.58,.73,Math.PI)
+  sign(group,'←  供电室  →',0,H+2.74,powerEntry-.26,4.58,.73,Math.PI)
   sign(group,'←  楼梯  →',0,H+2.4,Z-14.7,4.4,.84,0,'#68ffd0')
   b.mesh(group)
 }

@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, ammoStack, carriedAmmo } from '../src/ammo.js'
 import { makeWorld } from '../src/maps.js'
-import { free } from '../src/physics.js'
+import { bossBody, enemyHit, free, radius, wardenScale } from '../src/physics.js'
 import { generateLoot, goldRounds, isRelic, items, newProfile, readProfile, settle, unpackRounds } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
-import { floorHeight, inStation } from '../src/station.js'
+import { floorHeight, inStation, powerRoom } from '../src/station.js'
 import { distance, inside, random } from '../src/util.js'
 import { sellStock, warehouse } from '../src/warehouse.js'
 
@@ -18,6 +18,10 @@ function encounter(){
 }
 function tick(r,frames){
   for(let i=0;i<frames;i++)r.step(1/60)
+}
+function until(r,done,frames=150){
+  for(let i=0;i<frames&&!done();i++)r.step(1/60)
+  assert.ok(done())
 }
 const ammo=(id,count)=>({type:'ammo',id,count})
 
@@ -51,7 +55,7 @@ test('两张地图每局重新选择哨兵和宝箱区域，保留出生区，�
       assert.ok(bossesHere.length<=1)
       bosses+=bossesHere.length
       for(const e of w.drones){
-        assert.ok(free(w.walls,e.x,e.z,e.base,e.boss?3.23:e.elite?2.8:2.2,e.boss?1.08:e.elite?.77:.64))
+        assert.ok(free(w.walls,e.x,e.z,e.base,e.boss?bossBody.height:e.elite?2.8:2.2,e.boss?bossBody.radius:e.elite?.77:.64))
         assert.ok(distance(w.spawn,e)>=30)
         if(e.boss){
           assert.equal(e.base,floorHeight)
@@ -66,6 +70,55 @@ test('两张地图每局重新选择哨兵和宝箱区域，保留出生区，�
   }
 })
 
+test('供电室扣掉机柜、物资箱和墙边后仍有约 230 平方米可走，东西两翼都能绕行',()=>{
+  for(const seed of [0,158,3734]){
+    const w=makeWorld(1,seed)
+    const walls=w.walls.filter(a=>a.y+a.h>floorHeight&&a.y<floorHeight+1.78)
+    const clear=(x,z)=>free(walls,x,z,floorHeight,1.78,radius)
+    let cells=0
+    for(let x=-10.75;x<10.8;x+=.1)for(let z=-60.65;z<-48;z+=.1){
+      if(inside(x,z,powerRoom)&&clear(x,z))cells++
+    }
+    assert.ok(cells/100>224&&cells/100<236)
+    for(const side of [-1,1])for(let z=-60;z<=-49;z+=.25)assert.ok(clear(9.5*side,z))
+  }
+})
+
+test('督军缩小后的头部和躯干与模型对齐，头顶和肩外的子弹擦过',()=>{
+  const e=encounter().boss,u=wardenScale(true,true)
+  const hit=(height,x=0)=>enemyHit({x:e.x+x,y:e.base+height,z:e.z-4},{x:0,y:0,z:1},e,10)
+  assert.ok(bossBody.height<2.6)
+  assert.equal(hit(24*u).headshot,true)
+  assert.equal(hit(bossBody.aim).headshot,false)
+  assert.equal(hit(bossBody.height+.05),undefined)
+  assert.equal(hit(bossBody.aim,.9),undefined)
+})
+
+test('督军见敌先斜向逼近，轰炸时边走边打，半血后速度和出招频率提高',()=>{
+  function opening(fast){
+    const r=encounter(),e=r.boss
+    if(fast)e.hp=e.max/2
+    const start=distance(r.player,e)
+    tick(r,24)
+    assert.ok(distance(r.player,e)<start)
+    assert.ok(Math.abs(e.x-e.home.x)>.6)
+    const moved=distance(e,e.home)
+    until(r,()=>e.cast?.id==='salvo')
+    const delay=e.cast.delay
+    r.player.x=-6.8
+    until(r,()=>e.cast?.id==='volley')
+    const before={x:e.x,z:e.z}
+    const zones=structuredClone(e.cast.zones)
+    tick(r,26)
+    assert.ok(distance(e,before)>.65)
+    assert.deepEqual(e.cast.zones,zones)
+    return {moved,delay,time:r.elapsed}
+  }
+  const normal=opening(false),enraged=opening(true)
+  assert.ok(enraged.moved>normal.moved)
+  assert.ok(enraged.delay<normal.delay&&enraged.time<normal.time)
+})
+
 test('督军锁定位置后五连射可横移躲开，三联轰炸有三个独立落点，冲锋震地可以避开',()=>{
   const r=encounter(),e=r.boss
   assert.ok(e.max>4*272)
@@ -74,28 +127,29 @@ test('督军锁定位置后五连射可横移躲开，三联轰炸有三个独�
   const target=e.cast.aim.x
   r.player.x=-6.8
   assert.notEqual(target,r.player.x)
-  tick(r,90)
+  until(r,()=>!e.cast)
+  tick(r,3)
   assert.equal(r.events.filter(v=>v.type==='hostile').length,5)
   assert.equal(r.player.health,100)
-  tick(r,65)
+  until(r,()=>e.cast?.id==='volley')
   assert.equal(e.cast.id,'volley')
   const marks=[...r.blastTargets()]
   assert.equal(marks.length,3)
   assert.equal(new Set(marks.map(t=>t.x)).size,3)
   r.player.z=-66
-  tick(r,90)
+  until(r,()=>r.events.filter(v=>v.type==='explosion').length===3)
   assert.equal(r.events.filter(v=>v.type==='explosion').length,3)
   assert.equal(r.player.health,100)
   r.player.z=-60
-  tick(r,85)
+  until(r,()=>e.cast?.id==='rush')
   assert.equal(e.cast.id,'rush')
   const end=e.cast.zones[0]
   r.player.z=-66
-  tick(r,100)
+  until(r,()=>!e.cast)
   assert.ok(distance(end,e)<.01)
   assert.equal(r.player.health,100)
   assert.equal(e.base,floorHeight)
-  assert.ok(free(r.world.walls,e.x,e.z,e.base,3.23,1.08))
+  assert.ok(free(r.world.walls,e.x,e.z,e.base,bossBody.height,bossBody.radius))
 })
 
 test('督军的三种技能能造成伤害，切到下层不会被隔着楼板锁定',()=>{

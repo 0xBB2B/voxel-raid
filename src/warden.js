@@ -100,10 +100,19 @@ export function warden(parent,elite,boss=false) {
     return {joint,shin,s}
   })
   shade(root,0,.02,0,27,20,.68)
-  let cycle=0
+  let cycle=0,sideStep=0,forward=1
   return (e,t)=>{
     root.visible=e.hp>0
     if(!root.visible)return
+    if(boss&&e.stride){
+      const dx=e.x-root.position.x,dz=e.z-root.position.z
+      const length=Math.hypot(dx,dz)
+      if(length>.001){
+        const c=Math.cos(e.heading),s=Math.sin(e.heading)
+        sideStep+=((dx*c+dz*s)/length-sideStep)*.28
+        forward+=((dx*s-dz*c)/length-forward)*.28
+      }
+    }
     root.position.set(e.x,e.base,e.z)
     root.rotation.y=Math.PI-e.heading
     const walk=e.gait
@@ -114,10 +123,12 @@ export function warden(parent,elite,boss=false) {
     chest.rotation.z=Math.sin(cycle)*.029*walk
     for(const leg of legs) {
       const wave=Math.sin(cycle)*leg.s
-      leg.joint.rotation.x=wave*.45*walk
+      leg.joint.rotation.x=wave*.45*walk*forward
+      if(boss)leg.joint.rotation.z=-wave*.38*walk*sideStep
       leg.shin.rotation.x=Math.max(0,Math.cos(cycle)*leg.s)*.52*walk
     }
     if(boss){
+      chest.rotation.z+=sideStep*.095*walk
       for(const pod of pods)pod.rotation.x=e.cast?.id==='volley'?-.36*e.wind:0
       if(e.cast?.id==='rush')chest.rotation.x+=.23*e.wind
       if(e.cast?.id==='salvo')chest.rotation.x-=.07*Math.abs(Math.sin(e.cast.t*24))

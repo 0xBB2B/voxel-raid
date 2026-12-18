@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, carriedAmmo, carriedMeds } from '../src/ammo.js'
 import { armor, buy, collected, expandWarehouse, expansionCost, goldRounds, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
-import { inventoryPanel, stash } from '../src/panels.js'
+import { armory, inventoryPanel, loadout, stash } from '../src/panels.js'
 import { Raid } from '../src/raid.js'
-import { atSlot, claim, equipStock, fillPockets, moveStock, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
+import { atSlot, claim, equipStock, fillPockets, moveStock, priceOf, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
 
 const reload=p=>readProfile(JSON.stringify(p))
 
@@ -139,6 +139,30 @@ test('每件枪械和防具单独占地，换装后仓库保留未携带的装�
   assert.equal(warehouse(p).used,37)
   assert.equal(p.reserve.filter(s=>s.type==='gun').length,4)
   assert.deepEqual(reload(p),p)
+})
+
+test('格子默认只显示图标和状态，提示按堆叠数和剩余耐久计价，未搜索物品保密',()=>{
+  const p=newProfile()
+  const gear={type:'gear',id:'helmet',level:4,hp:28}
+  p.reserve=[{type:'gun',id:1},gear,{type:'ammo',id:4,count:63},{type:'med',id:0,count:4}]
+  p.stash[3]=1
+  const html=stash(p,'w1')
+  assert.ok(html.includes('data-item-name="紫色头盔" data-item-value="'+priceOf(gear)+'"'))
+  assert.ok(html.includes('data-item-name="金弹" data-item-value="2016"'))
+  assert.ok(html.includes('data-item-name="医疗包" data-item-value="800"'))
+  assert.ok(html.includes('data-item-name="电池组" data-item-value="'+items[3].price+'"'))
+  const r=new Raid(p,3)
+  r.bag=[3]
+  r.secure=[1]
+  r.opened={kind:'safe',items:[0],pending:[10,11],scan:0}
+  const loot=inventoryPanel(r,true)
+  assert.equal((loot.match(/data-item-name=/g)||[]).length,3)
+  assert.ok(!loot.includes(items[10].name)&&!loot.includes(items[11].name))
+  assert.equal((loot.match(/class="unknown /g)||[]).length,2)
+  for(const page of [html,loot,inventoryPanel(r,false),loadout(p),armory(p,'weapon'),armory(p,'armor'),armory(p,'upgrade')]){
+    const visible=page.replace(/<[^>]+>/g,'')
+    assert.doesNotMatch(visible,/电池组|精钢板|铜线圈|蜂鸣冲锋枪|脉冲步枪|紫色头盔|\d+\s*×\s*\d+/)
+  }
 })
 
 test('右键只绑定仓库可装备物品及行动背包里的整盒金弹',()=>{

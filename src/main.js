@@ -17,6 +17,7 @@ import { ammoCount, ammoGrades, carriedAmmo } from './ammo.js'
 import { inStation, upper } from './station.js'
 import { readProfile, profileKey, settle, buy, sell, upgrades, unpackRounds, syncSupplies, kits, pistol, canClaimPistol, armor, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
 import { cargoDrag, outfitDrag } from './drag.js'
+import { setupItemTips } from './item-tip.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
 import { HUD } from './hud.js'
@@ -74,6 +75,7 @@ function game(){
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
   const drag=cargoDrag(overlay,()=>raid,moveItem,action)
   const cancelOutfit=outfitDrag(overlay,profile,changeKit)
+  const tips=setupItemTips(overlay,()=>{drag.cancel();cancelOutfit()})
   function updatePager(){
     const stock=$('.warehouse-main')
     stock.querySelector('.stock-pager').hidden=stock.scrollHeight<=stock.clientHeight+1
@@ -138,6 +140,7 @@ function game(){
     if(lootScroll)overlay.querySelector('.cargo-loot .pack-grid').scrollTop=lootScroll
     if(stockScroll)overlay.querySelector('.warehouse-main').scrollTop=stockScroll
     drag.preview()
+    tips.refresh()
     if(screen==='map')hud.radar.draw($('#big-map'),true)
     if(browsing())updatePanelStatus()
   }
@@ -155,6 +158,7 @@ function game(){
     overlay.classList.toggle('danger',danger||hurt)
   }
   function setScreen(name){
+    tips.reset()
     drag.cancel()
     cancelOutfit()
     const wasRunning=running()
