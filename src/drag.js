@@ -53,7 +53,7 @@ export function cargoDrag(overlay,current,transfer,quick){
     const plan=planMove(current(),from,index,to,target)
     zone?.classList.add(plan?'drop-ok':'drop-full')
     if(plan?.pos&&grid){
-      const {col,row,w,h}=plan.pos,cols=plan.dest.cols
+      const {col,row,w,h}=plan.preview||plan.pos,cols=plan.dest.cols
       if(plan.swap){
         ghost.hidden=true
         exchange.style.gridArea=`${row+1} / ${col+1} / span ${h} / span ${w}`

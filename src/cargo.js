@@ -52,22 +52,37 @@ function landing(dest,target,w,h,hit){
   return {col,row,w,h}
 }
 
-// 只能换走完全落在目标区域内的已知物品。横竖互换时，同步转置换回的格子。
+// 按相对位置换回整件物品，空格也随目标区域一起移动。
 function exchange(src,index,dest,pos){
   const origin=src.layout[index],rotate=origin.w!==pos.w
   const swap=[]
-  let area=0
   for(const [i,s] of dest.layout.entries()){
     if(!overlaps(s,pos))continue
-    if(i>=dest.list.length||src===dest&&i===index)return
+    if(src===dest&&i===index)return
     const x=s.col-pos.col,y=s.row-pos.row
     if(x<0||y<0||x+s.w>pos.w||y+s.h>pos.h)return
     const back={col:origin.col+(rotate?y:x),row:origin.row+(rotate?x:y),
       w:rotate?s.h:s.w,h:rotate?s.w:s.h}
     swap.push({index:i,id:dest.list[i],pos:back})
-    area+=s.w*s.h
   }
-  if(area===pos.w*pos.h)return swap
+  if(swap.length)return swap
+}
+
+// 反向拖单格物品时，用它原位旁边的空格接住两格物品。
+function receivePair(src,index,dest,hit,cell){
+  const other=dest.layout.indexOf(hit)
+  if(other>=dest.list.length)return
+  const origin=src.layout[index]
+  const offset=cell.col-hit.col+cell.row-hit.row
+  for(const [w,h] of shapes(hit)){
+    for(const end of [offset,1-offset]){
+      const col=origin.col-end*(w-1),row=origin.row-end*(h-1)
+      if(col<0||row<0||col+w>src.cols||row+h>src.rows)continue
+      const pos={col,row,w,h}
+      if(src.layout.some((s,i)=>i!==index&&overlaps(s,pos)))continue
+      return {index:other,id:dest.list[other],pos}
+    }
+  }
 }
 
 // 先计算落点，确认能全部放下再变更物资。未知格只占位，不能取走。
@@ -88,6 +103,10 @@ export function planMove(raid,from,index,to,target){
   if(target){
     const cell={col:Math.floor(target.col),row:Math.floor(target.row),w:1,h:1}
     const hit=layout.find(s=>overlaps(s,cell))
+    if(hit&&shape.w*shape.h===1&&hit.w*hit.h===2){
+      const pair=receivePair(src,index,dest,hit,cell)
+      if(pair)return {src,dest,index,id,pos:cell,preview:hit,swap:[pair]}
+    }
     for(const [w,h] of shapes(shape)){
       if(w>dest.cols||h>dest.rows)continue
       const spot=landing(dest,target,w,h,hit)
@@ -95,10 +114,11 @@ export function planMove(raid,from,index,to,target){
         pos=spot
         break
       }
-      if(hit){
-        const swap=exchange(src,index,dest,spot)
-        if(swap)return {src,dest,index,id,pos:spot,swap}
-      }
+      // 拖到待搜索格上时，不自动转向交换其他物品。
+      if(dest.pending.length&&dest.layout.slice(dest.list.length).some(s=>overlaps(s,spot)))break
+      if(!overlaps(spot,cell))continue
+      const swap=exchange(src,index,dest,spot)
+      if(swap)return {src,dest,index,id,pos:spot,swap}
     }
   }
   if(!pos&&!same){

@@ -47,7 +47,7 @@ export function guide(touch){
     <p>命中步行哨兵头部或飞行哨兵正面的红色目镜，可造成 1.5 倍伤害，并响起特别的命中音效。</p>
     <p>在补给商店的「弹药补给」免费领白弹或购买其他等级的子弹。进仓库拖到人物口袋，每格最多放 120 发同级弹药或 6 个医疗包。主武器最多带 ${ammoLimit} 发。主武器从左到右用弹，跳过空格和药包。出发前可拖动口袋里的弹药调整顺序。</p>
     <p>医疗包需在补给商店购买并放入口袋，使用后回复 ${medkit.heal} 点生命。</p>
-    <p>把物品拖到 2×2 安全箱里即可保护物资。覆盖格数相同的整件物品时，松手即可互换。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
+    <p>把物品拖到 2×2 安全箱里即可保护物资。拖动时完整框住已搜出的物品即可互换，框内可以有空格。拖到三个容器外松手，物品会掉在脚下。死亡、超时或放弃行动时，箱内物资会带回仓库，其他随身物品会掉落。</p>
     <p>可在补给商店免费领取星火手枪，或在行动中切到手枪位领取。手枪每局自带 ${pistol.rounds} 发独立白弹。短刀可近距离挥砍。生命值降至 ${lowHealth} 或以下时，屏幕边缘会泛红，并响起心跳声。</p>
     <p>在困难模式首次拾取红色物资后，关闭面板即可检视。带出后可在仓库单件出售，收藏室会保留展示。</p>
     <p>成功撤离后，物资会存入仓库。搜过 3 个箱子可额外获得 800 行动币，击毁 2 个哨兵可再得 600。这两项委托均可选。</p>
@@ -366,20 +366,8 @@ function container(r,zone,action,title,symbol,capacity){
   </section>`
 }
 
-function ammoSummary(r){
-  const first=r.pockets.findIndex(s=>s?.type==='ammo')
-  const active=r.pockets[first]?.id
-  const totals=ammoGrades.map(({name,color},i)=>{
-    const count=r.ammunition.counts[i]
-    return `<span class="${i===active?'loaded':''}" style="--tier:${color}">${name}<b>${count}</b></span>`
-  }).join('')
-  return `<section class="ammo-bag">
-    <h3><span>主弹 · ${ammoCount(r.ammunition)} 发</span><small>从左到右${first<0?'':' · 第 '+(first+1)+' 格'}</small></h3>
-    <div>${totals}</div>
-  </section>`
-}
-
 function carriedGear(r){
+  const first=r.pockets.findIndex(s=>s?.type==='ammo')
   const carried=[r.primary,r.sidearm?pistol:null,r.blade?knife:null]
   const slots=carried.map((weapon,i)=>{
     const label=['主武器','副武器','近战武器'][i]
@@ -395,7 +383,8 @@ function carriedGear(r){
     <h3><span>${icon('vest')}随身装备</span><small>医疗包 × ${r.player.meds}</small></h3>
     <div class="raid-weapons">${slots}</div>
     <div class="gear-status">${gear}</div>
-    <div class="raid-pockets">${pocketRow(r.pockets,null,'raid')}</div>${ammoSummary(r)}
+    <h3 class="primary-ammo"><span>主弹 · ${ammoCount(r.ammunition)} 发</span><small>从左到右${first<0?'':' · 第 '+(first+1)+' 格'}</small></h3>
+    <div class="raid-pockets">${pocketRow(r.pockets,null,'raid')}</div>
     <div class="side-ammo">手枪 · 独立白弹 <b>${r.sidearm?r.pistolRounds+' / '+pistol.rounds:'切换时免费领取'}</b></div>
   </section>`
 }
@@ -413,7 +402,7 @@ export function inventoryPanel(r,loot){
       ${left}
       <div class="cargo-carried">${bag}${safe}</div>
     </div>`,
-    `${!loot&&r.bag.includes(goldRounds)?btn('pack-rounds','金弹装入口袋'):'<span class="cargo-tip">同格数可互换，拖出容器丢弃</span>'}
+    `${!loot&&r.bag.includes(goldRounds)?btn('pack-rounds','金弹装入口袋'):'<span class="cargo-tip">含空格也可互换，拖出容器丢弃</span>'}
      ${btn('back','关闭 '+keycap('Esc'),loot?'':'gold-btn')}
      ${loot?btn('all',label+' '+keycap('F'),'gold-btn',searching&&!c.items.length):''}`,
     loot?'inventory-panel loot':'inventory-panel')

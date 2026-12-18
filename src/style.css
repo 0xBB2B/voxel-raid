@@ -365,12 +365,6 @@ kbd{display:inline-grid;place-content:center;min-width:1.65em;height:1.65em;padd
 
 
 .ammo-row .order:enabled{background:#54462761;box-shadow:inset 0 0 0 1px #ffcc5a80,0 .16em #0c151e}
-.ammo-bag{margin-bottom:1.26em}
-.ammo-bag h3 small{font-size:.76em;font-weight:550;color:#c0d3de}
-.ammo-bag>div{display:grid;grid-template-columns:repeat(5,1fr);gap:.44em}
-.ammo-bag>div>span{text-align:center;color:var(--tier);background:#101e28;border:1px solid #ffffff21;border-bottom:.2em solid var(--tier);font-size:.85em;font-weight:700;padding:.39em .2em}
-.ammo-bag .loaded{opacity:1;border-color:var(--tier);background:color-mix(in srgb,var(--tier) 15%,#101e28)}
-.ammo-bag b{display:block;font:800 1.4em/1.4 var(--num);color:white}
 .shop-intro{display:flex;align-items:center;gap:1.2em;margin-bottom:1.1em}
 .med-stock{display:flex;align-items:center;gap:.74em}
 .med-stock .icon{color:var(--mint);background:#18483f;border:1px solid #80edbf66;padding:.5em;width:2.47em;height:2.47em}
@@ -668,7 +662,7 @@ body[data-screen="loot"] #time{display:none}
 .cargo-bag,.cargo-loot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:.59em}
 .cargo-bag .pack-grid,.cargo-loot .pack-grid{grid-area:2/1/3/-1}
 .panel .cargo h3{font-size:1em;margin:0;gap:.65em;justify-content:flex-start}
-.panel .cargo.supplies h3{justify-content:space-between;margin-bottom:.55em}
+.panel .cargo.supplies h3{justify-content:space-between}
 .cargo h3 span,.cargo-value,.side-ammo{display:flex;align-items:center}
 .cargo h3 span{gap:.39em}
 .cargo h3 small,.side-ammo{color:#b9cbd4;font-size:.82em;font-weight:600}
@@ -731,7 +725,6 @@ body[data-screen="loot"] #time{display:none}
 .swap-preview:after{content:"互换";font-size:min(.95em,32cqw,50cqh);font-weight:800;line-height:1;
   background:#09221e;color:var(--mint);padding:.32em .4em;border-radius:.15em}
 .supplies{display:flex;flex-direction:column;gap:.68em}
-.panel .cargo.supplies>h3,.supplies .ammo-bag{margin:0}
 .raid-weapons{min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:1.25fr 1fr 1fr;gap:.44em;flex:1.5 0 5.6em}
 .raid-weapon{min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;
   padding:.39em .28em;gap:.23em;border:var(--thin);background:linear-gradient(150deg,#233846,#101d27)}
@@ -746,10 +739,7 @@ body[data-screen="loot"] #time{display:none}
 .supplies .gear-status .gear-art{width:2.4em;height:2.4em}
 .raid-pockets{flex:1 0 3.4em;display:grid;min-height:0;grid-template-rows:minmax(0,1fr)}
 .raid-pockets .pocket-row .pocket{height:auto}
-.supplies .ammo-bag{display:flex;flex-direction:column;flex:1 0 auto}
-.supplies .ammo-bag>div{flex:1}
-.supplies .ammo-bag>div>span{display:grid;align-content:center}
-.supplies .ammo-bag h3{font-size:.92em}
+.panel .supplies .primary-ammo{font-size:.92em}
 .side-ammo{justify-content:space-between;padding:.64em .58em;background:#0a161f9c}
 .side-ammo b{color:#fff}
 @media (orientation:landscape) and (max-height:580px){
@@ -764,7 +754,7 @@ body[data-screen="loot"] #time{display:none}
   .raid-pockets{flex-basis:2.62em}
   .supplies .gear-status{flex-basis:2.8em}
   .supplies .gear-status>div{padding:.18em .45em}
-  .supplies .ammo-bag>div>span,.side-ammo{padding:.23em}
+  .side-ammo{padding:.23em}
   .cargo-secure{row-gap:0}
   .cargo-secure .cargo-value{margin-top:.28em}
   .unknown{flex-direction:row;font-size:.93em}
@@ -792,7 +782,7 @@ body[data-screen="loot"] #time{display:none}
   .raid-weapon b{align-self:start}
   .supplies .gear-status{flex-basis:6.8em}
   .supplies .gear-status span{display:flex;justify-content:space-between;align-items:center;flex:1;font-size:.96em}
-  .supplies .ammo-bag h3,.panel .cargo.supplies h3{flex-wrap:wrap;gap:.2em}
+  .panel .cargo.supplies h3{flex-wrap:wrap;gap:.2em}
   .supplies .pocket-row{gap:.15em}
   .supplies .pocket svg{height:auto;width:80%}
   .supplies .pocket small{font-size:.68em}
@@ -808,15 +798,13 @@ body[data-screen="loot"] #time{display:none}
   .cargo-loot .pack-grid{max-height:calc(3 * var(--cell) + 2 * var(--gap))}
   .supplies .gear-status .gear-art{width:1.85em;height:1.85em}
   .supplies .gear-status>div{font-size:.91em}
-  .supplies .ammo-bag>div>span{text-align:center;padding:.31em .08em}
-  .supplies .ammo-bag>div{gap:.21em}
   .cargo-tip{font-size:.8em;max-width:14em}
   .inventory-panel .btn{min-height:2.9em;padding:.66em 1em;white-space:nowrap}
 }
 @media (max-height:620px) and (orientation:portrait){
   .inventory-panel .panel-body,.inventory-panel .panel-top,.inventory-panel footer{padding:.39em .6em}
   .inventory-panel .cargo-tip{max-width:11em}
-  .inventory-panel .ammo-bag small{display:none}
+  .inventory-panel .primary-ammo small{display:none}
 }
 
 /* 仓库和出战口袋 */
