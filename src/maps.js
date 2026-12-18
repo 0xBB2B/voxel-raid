@@ -53,7 +53,9 @@ const mine = {
   roads:[[0,3,6,102],[0,19,94,5.1],[0,-11,96,5.1],[-36,0,4.8,86],[25,-8,5.2,62],[4,-30,81,5.2],[0,41,72,4.3]]
 }
 
-export function makeWorld(id,seed=Date.now()) {
+export const raidSeed=()=>Math.floor(Math.random()*0x100000000)
+
+export function makeWorld(id,seed=raidSeed()) {
   const plan = id===1?mine:forest
   const map=maps[id],rng=random(901+id*32)
   const walls=[], buildings=[], trees=[], rocks=[], towers=[], relays=[]
@@ -81,7 +83,6 @@ export function makeWorld(id,seed=Date.now()) {
       drones.push({x:x*s,z,base:0,range:5.4,ground:!!ground,elite:false})
     }
   }
-  caches.unshift({x:-1.27*exitSide,y:0,z:72,kind:'case'})
   drones.unshift({x:0,z:46,base:0,range:5,ground:false,elite:false})
   drones.push({x:65*exitSide,z:plan.exit.z-6,base:0,range:4.5,ground:true,elite:false})
   function wall(x,z,w,d,h,type,y=0,extra={}) {

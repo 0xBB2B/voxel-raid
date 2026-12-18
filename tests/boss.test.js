@@ -21,32 +21,46 @@ function tick(r,frames){
 }
 const ammo=(id,count)=>({type:'ammo',id,count})
 
-test('同种子可复现不同局布点，两个地图各 15 个室外箱、21 个室内箱，开局保留安全距离',()=>{
+test('两张地图每局重新选择哨兵和宝箱区域，保留出生区，指定种子可复现',()=>{
   for(const map of [0,1]){
     const start=makeWorld(map,10),again=makeWorld(map,10),next=makeWorld(map,11)
     for(const field of ['drones','caches']){
       assert.deepEqual(start[field],again[field])
       assert.notDeepEqual(start[field],next[field])
     }
+    const counts=new Set(),homes=new Set(),patrols=new Set(),outdoors=new Set()
+    const sector=p=>[Math.floor(p.x/20),Math.floor(p.z/20)].join(',')
     let bosses=0
     for(let n=0;n<36;n++){
       const w=makeWorld(map,n)
-      assert.equal(w.caches.length,36)
-      assert.equal(w.caches.filter(c=>!inStation(c)&&!w.buildings.some(b=>inside(c.x,c.z,b))).length,15)
-      assert.equal(w.walls.filter(s=>s.type==='chest').length,36)
+      const outside=w.caches.filter(c=>!inStation(c)&&!w.buildings.some(b=>inside(c.x,c.z,b)))
+      const rooms=w.buildings.map(b=>w.caches.filter(c=>inside(c.x,c.z,b)).length)
+      assert.equal(w.caches.length-outside.length,21)
+      assert.ok(rooms.every(count=>count<=2))
+      assert.equal(w.walls.filter(s=>s.type==='chest').length,w.caches.length)
+      counts.add(outside.length)
+      homes.add(rooms.join(''))
+      patrols.add(sector(w.drones[0]))
+      for(const c of outside)outdoors.add(sector(c))
+      for(const c of w.caches){
+        assert.ok(distance(w.spawn,c)>=30)
+        assert.ok(Math.abs(c.x-w.spawn.x)>=10||c.z<=w.spawn.z-45)
+      }
       assert.equal(w.drones.length,map?41:37)
       const bossesHere=w.drones.filter(e=>e.boss)
       assert.ok(bossesHere.length<=1)
       bosses+=bossesHere.length
       for(const e of w.drones){
         assert.ok(free(w.walls,e.x,e.z,e.base,e.boss?3.23:e.elite?2.8:2.2,e.boss?1.08:e.elite?.77:.64))
-        assert.ok(distance(w.spawn,e)>=28)
+        assert.ok(distance(w.spawn,e)>=30)
         if(e.boss){
           assert.equal(e.base,floorHeight)
           assert.ok(Math.abs(e.x)<7&&Math.abs(e.z-w.lever.z)<3)
         }
       }
     }
+    assert.deepEqual(counts,new Set([4,5,6]))
+    assert.ok(homes.size>24&&patrols.size>15&&outdoors.size>30)
     if(map)assert.ok(bosses>0&&bosses<36)
     else assert.equal(bosses,0)
   }

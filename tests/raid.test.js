@@ -58,13 +58,24 @@ for(const {id,name} of maps){
     }
   })
 }
-test('首箱立即打开，搜物资时行动继续计时，落地物品可直接捡回',()=>{
+function faceCache(r,cache){
+  r.player.yaw=Math.atan2(cache.x-r.player.x,r.player.z-cache.z)
+}
+function nearCase(r){
+  r.enemies=[]
+  const c=r.caches.find(box=>box.kind==='case')
+  Object.assign(r.player,r.route(r.player,c).at(-1))
+  faceCache(r,c)
+  r.step(1/60)
+  return c
+}
+test('靠近普通箱立即打开，搜物资时行动继续计时，落地物品可直接捡回',()=>{
   const r=raid()
-  tick(r,.85,{forward:1})
-  assert.equal(r.nearby,r.caches[0])
+  const box=nearCase(r)
+  assert.equal(r.nearby,box)
   r.startAction('interact')
   assert.equal(r.action,null)
-  assert.equal(r.opened,r.caches[0])
+  assert.equal(r.opened,box)
   assert.equal(r.searched,1)
   assert.equal(r.player.meds,0)
   assert.equal(r.take(0),false)
@@ -245,10 +256,11 @@ test('仓库升级扣款和存档往返，损坏的存档可恢复默认值',()=
   assert.deepEqual(readProfile('{"stash":[-1],"levels":[0,null,100]}').levels,[0,3])
 })
 
-test('直行可以通过首箱，贴墙时能沿墙面移动但不能穿过',()=>{
+test('出生点直行没有物资箱，贴墙时能沿墙面移动但不能穿过',()=>{
   const r=raid()
   tick(r,1.6,{forward:1})
-  assert.ok(r.player.z<r.caches[0].z-1)
+  assert.ok(r.player.z<r.world.spawn.z-6)
+  assert.equal(r.nearby,null)
   r.world.walls=[{x:0,y:0,z:r.player.z-3,w:8,h:3,d:1}]
   const wall=r.world.walls[0]
   tick(r,.89,{forward:1,right:1})
@@ -562,7 +574,8 @@ function advance(r,point){
       .sort((a,b)=>distance(a,p)-distance(b,p))[0]
     if(enemy&&!r.action){
       p.yaw=Math.atan2(enemy.x-p.x,p.z-enemy.z)
-      p.pitch=Math.atan2(enemy.y-r.eye.y,distance(p,enemy))
+      const targetY=enemy.boss?enemy.base+2.65:enemy.y
+      p.pitch=Math.atan2(targetY-r.eye.y,distance(p,enemy))
       r.step(1/60,{aim:true,fire:true})
     }else{
       if(p.health<65&&p.meds&&!r.action)r.startAction('heal')
@@ -580,8 +593,8 @@ function follow(r,goal){
 }
 
 test('供电室内可以在同一个位置转身选择电闸或加密箱',()=>{
-  const r=new Raid({...newProfile(),map:1},80)
-  const box=r.caches.find(c=>c.y===floorHeight&&c.z>-51&&Math.abs(c.x)<7)
+  const r=new Raid({...newProfile(),map:1},158)
+  const box=r.caches.find(c=>c.kind==='safe'&&c.y===floorHeight&&c.z>-51&&Math.abs(c.x)<7)
   const side=Math.sign(box.x)
   Object.assign(r.player,{x:side*2.35,y:floorHeight,z:-50.8,yaw:side*Math.PI/2})
   assert.equal(r.findInteraction().kind,'safe')
@@ -630,8 +643,12 @@ for(const m of maps){
     assert.ok(moveStock(p,'p0','p4'))
     assert.equal(p.money,m.hard?580:340)
     const r=new Raid(p,3734)
-    tick(r,.85,{forward:1})
+    const first=[...r.caches].sort((a,b)=>distance(a,r.player)-distance(b,r.player))[0]
+    follow(r,first)
+    if(r.action)tick(r,r.action.duration-r.action.t+1/60)
+    faceCache(r,first)
     r.startAction('interact')
+    assert.equal(r.opened,first)
     tick(r,16)
     assert.ok(r.takeAll())
     r.closeLoot()
@@ -650,7 +667,7 @@ for(const m of maps){
       const cache=r.caches.find(c=>c.kind==='boss')
       follow(r,cache)
       if(r.action)tick(r,r.action.duration-r.action.t+1/60)
-      r.player.yaw=Math.atan2(cache.x-r.player.x,r.player.z-cache.z)
+      faceCache(r,cache)
       r.startAction('interact')
       assert.equal(r.opened,cache)
       tick(r,10)
@@ -709,7 +726,7 @@ test('六色物资各自计时，搜索中的物品不可见、不能提前取�
 
 test('中途关箱保留已搜物品和单件进度，重新打开不重复计数、不赠送医疗包',()=>{
   const r=raid()
-  tick(r,.8,{forward:1})
+  nearCase(r)
   r.step(1/60,{action:'interact'})
   const c=r.opened,all=[...c.pending]
   tick(r,r.searchDuration+.12)

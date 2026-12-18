@@ -1,6 +1,6 @@
 import { applyMove, planMove } from './cargo.js'
 import { bossHealth, bossTick } from './boss.js'
-import { makeWorld } from './maps.js'
+import { makeWorld, raidSeed } from './maps.js'
 import { ammoCount, ammoDamage, ammoGrades, ammoStack, carriedAmmo, carriedMeds, consume, fillStacks, firstAmmo, loadable, medkit } from './ammo.js'
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
@@ -21,7 +21,7 @@ const reach=2.86
 const leanRange=.57
 
 export class Raid {
-  constructor(profile, seed=Date.now()) {
+  constructor(profile, seed=raidSeed()) {
     this.world=makeWorld(profile.map,seed)
     this.route=navigation(this.world)
     this.map=this.world.map
