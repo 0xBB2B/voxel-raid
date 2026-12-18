@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, ammoGrades, ammoLimit, carriedAmmo, carriedMeds, readAmmo } from '../src/ammo.js'
-import { buy, kits, newProfile, readProfile, settle } from '../src/progress.js'
+import { kits, newProfile, readProfile, settle } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
 import { purchase, sellStock } from '../src/warehouse.js'
 import { buyAmmo, equip } from './prepare.js'
@@ -63,12 +63,11 @@ test('新档和旧档起始 90 发白弹，用尽重读仍为零，异常存档�
   assert.deepEqual(readAmmo({counts:['80',0,3,0,null],grade:3}),{counts:[0,0,3,0,0],grade:2})
 })
 
-test('三种主武器的实际命中伤害都按升级后的基础值乘对应倍率，最后一发也正确',()=>{
+test('三种主武器的实际命中伤害都按武器基础值和弹药等级计算，最后一发也正确',()=>{
   for(const k of kits.filter(kit=>kit.price))for(const [grade,rate] of [.2,.4,.6,.8,1].entries()){
     const p=emptyStock()
     if(k.id)assert.ok(equip(p,k.id))
     p.money=12000
-    assert.ok(buy(p,1))
     assert.ok(buyAmmo(p,grade,1))
     const r=new Raid(p,100),e=r.enemies[0]
     r.enemies=[e]
@@ -77,7 +76,7 @@ test('三种主武器的实际命中伤害都按升级后的基础值乘对应�
     r.spreadRand=()=>0
     Object.assign(e,{x:r.player.x,z:r.player.z-5,hp:200})
     r.fire()
-    const expected=Math.round((k.power+3)*rate*10)/10
+    const expected=Math.round(k.power*rate*10)/10
     assert.equal(r.damage,expected)
     assert.equal(e.hp,Math.round((200-expected)*10)/10)
     assert.equal(r.reserve+r.player.ammo,0)

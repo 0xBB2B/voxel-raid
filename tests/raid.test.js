@@ -185,20 +185,42 @@ test('医疗包需购买，余额不足时不扣款，整叠后仍可入库，�
   assert.equal(next.player.meds,medkit.stack-1)
 })
 
-test('迁移旧存档只退一次护盾升级费用，保留其他升级和物资',()=>{
-  for(const [level,refund] of [0,3200,10700,24700].entries()){
-    const old={...newProfile(),money:500,levels:[2,level,3]}
-    old.stash[5]=11
-    delete old.pockets
-    let total=0
-    const notify=n=>total+=n
-    const p=readProfile(JSON.stringify(old),notify)
-    assert.equal(p.money,500+refund)
-    assert.equal(carriedMeds(p),0)
-    assert.deepEqual(p.levels,[2,3])
-    assert.deepEqual(p.stash,old.stash)
-    assert.deepEqual(readProfile(JSON.stringify(p),notify),p)
-    assert.equal(total,refund)
+test('两项和三项升级旧档只退一次伤害和护盾费用，保留扩容等级与物资',()=>{
+  for(const [level,damage] of [0,4000,13600,30400].entries()){
+    for(const [shield,amount] of [[null,0],[0,0],[1,3200],[2,10700],[3,24700]]){
+      const levels=shield===null?[2,level]:[2,shield,level]
+      const old={...newProfile(),money:500,levels,warehouseLevel:1}
+      old.stash[5]=11
+      delete old.pockets
+      const refunds=[]
+      const load=data=>readProfile(JSON.stringify(data),n=>refunds.push(n))
+      const p=load(old),refund=damage+amount
+      assert.equal(p.money,500+refund)
+      assert.equal(carriedMeds(p),0)
+      assert.deepEqual(p.levels,[2])
+      assert.equal(p.warehouseLevel,1)
+      assert.deepEqual(p.stash,old.stash)
+      assert.deepEqual(load(p),p)
+      assert.deepEqual(refunds,refund?[refund]:[])
+    }
+  }
+})
+
+test('旧档伤害等级对主武器和手枪无效，也无法继续购买',()=>{
+  const p={...newProfile(),money:60000,levels:[2,3],sidearm:true}
+  assert.equal(buy(p,1),false)
+  assert.equal(p.money,60000)
+  for(const equipped of [0,1,2,-1]){
+    const r=new Raid({...p,equipped},18)
+    const fresh=new Raid({...p,equipped,levels:[0]},18)
+    assert.equal(r.capacity,20)
+    assert.equal(r.kit.id,equipped<0?3:equipped)
+    assert.equal(r.damage,fresh.damage)
+  }
+  for(const invalid of [-1,1.5,'2',4,100,null]){
+    const profile=readProfile(JSON.stringify({levels:[0,invalid],money:500}))
+    assert.equal(profile.money,500)
+    assert.deepEqual(profile.levels,[0])
   }
 })
 
@@ -253,7 +275,7 @@ test('仓库升级扣款和存档往返，损坏的存档可恢复默认值',()=
   assert.equal(new Raid(p).capacity,16)
   assert.deepEqual(readProfile(JSON.stringify(p)),p)
   assert.deepEqual(readProfile('{'),newProfile())
-  assert.deepEqual(readProfile('{"stash":[-1],"levels":[0,null,100]}').levels,[0,3])
+  assert.deepEqual(readProfile('{"stash":[-1],"levels":[0,null,100]}').levels,[0])
 })
 
 test('出生点直行没有物资箱，贴墙时能沿墙面移动但不能穿过',()=>{
@@ -511,19 +533,18 @@ test('加密箱和重装哨兵的掉落有稀有保底，最高价值物资排�
     for(const group of [vault,heavy])assert.deepEqual(group,[...group].sort((a,b)=>b-a))
   }
 })
-test('三种主武器的弹匣容量、紫弹伤害、自动换弹和升级一致',()=>{
+test('三种主武器的弹匣容量、紫弹伤害和自动换弹符合武器配置',()=>{
   for(const k of kits.filter(kit=>kit.price)) {
     const p=newProfile()
     if(k.id)assert.ok(equip(p,k.id))
     p.money=12000
-    assert.ok(buy(p,1))
     assert.ok(buyAmmo(p,3,90))
     assert.ok(moveStock(p,'p1','p0'))
     const r=new Raid(p,827)
     r.enemies=[]
     assert.equal(r.kit.id,k.id)
     assert.equal(r.player.ammo,k.charge)
-    assert.equal(r.damage,(k.power+3)*4/5)
+    assert.equal(r.damage,k.power*4/5)
     for(let i=0;i<660&&r.action?.type!=='reload';i++)r.step(1/60,{fire:true,aim:true})
     assert.equal(r.player.ammo,0)
     assert.equal(r.action.type,'reload')

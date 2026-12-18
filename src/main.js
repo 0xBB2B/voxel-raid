@@ -526,7 +526,7 @@ function game(){
   setScreen('home')
   if(refund){
     save()
-    notify('护盾升级已退回 '+fmt(refund)+' 行动币')
+    notify('升级费用已退回 '+fmt(refund)+' 行动币')
   }
   frame(0)
   loading.hidden=true

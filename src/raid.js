@@ -27,8 +27,7 @@ export class Raid {
     this.map=this.world.map
     this.rand=random(seed)
     this.spreadRand=random(seed^0x61c33a6)
-    const [capacity,damage]=upgrades.map((u,i)=>u.values[profile.levels[i]])
-    this.capacity=capacity
+    this.capacity=upgrades[0].values[profile.levels[0]]
     const equipped=kits[profile.equipped]
     this.primary=equipped&&equipped!==pistol?equipped:null
     this.sidearm=profile.sidearm
@@ -38,7 +37,6 @@ export class Raid {
     this.pistolRounds=this.sidearm?pistol.rounds:0
     this.slot=this.sidearm?2:3
     if(this.primary&&(!this.sidearm||ammoCount(this.ammunition)))this.slot=1
-    this.bonusDamage=damage
     this.holstered=[]
     this.switching=null
     this.swing=null
@@ -82,9 +80,8 @@ export class Raid {
   get timeLeft(){return Math.max(0,this.map.limit-this.elapsed)}
   get kit(){return this.slot===1?this.primary:this.slot===2?pistol:knife}
   get guns(){return [this.primary,this.sidearm&&pistol].filter(Boolean)}
-  get baseDamage(){return this.kit.power+this.bonusDamage}
   get grade(){return this.kit===pistol?0:this.ammunition.grade}
-  get damage(){return this.kit===knife?knife.power:ammoDamage(this.baseDamage,this.grade)}
+  get damage(){return this.kit===knife?knife.power:ammoDamage(this.kit.power,this.grade)}
   get reserve(){
     if(this.kit===knife)return 0
     return (this.kit===pistol?this.pistolRounds:ammoCount(this.ammunition))-this.player.ammo

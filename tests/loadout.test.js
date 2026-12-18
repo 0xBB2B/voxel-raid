@@ -20,7 +20,7 @@ test('死亡、超时和主动放弃清空全部随身物品，仓库、余额�
   for(const result of ['down','timeout','abandon']){
     const p=newProfile()
     p.money=10000
-    p.levels=[1,2]
+    p.levels=[1]
     p.stash[8]=2
     assert.ok(equip(p,1))
     assert.ok(equip(p,0))

@@ -172,7 +172,7 @@ function upgradeShop(p){
     const lv=p.levels[i],price=u.prices[lv]
     return `<div class="upgrade">${icon(u.icon)}<div>
       <b>${u.name} <small>Lv.${lv+1}</small></b>
-      <p>${u.stat}${u.showValues?' '+u.values[lv]+(price?' → '+u.values[lv+1]:''):''}</p>
+      <p>${u.stat} ${u.values[lv]}${price?' → '+u.values[lv+1]:''}</p>
       </div>${btn('buy-'+i,price?cash(price):'已满级','upgrade-btn',!price||price>p.money)}</div>`
   })
   const n=warehouseCapacity(p),price=warehousePrices[p.warehouseLevel]

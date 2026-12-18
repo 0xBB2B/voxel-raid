@@ -8,9 +8,9 @@ import { atSlot, claim, fillPockets, moveStock, purchase, repair, sellStock, unp
 const reload=p=>readProfile(JSON.stringify(p))
 
 test('仓库从 96 格开始升级，逐级扣款，旧档保留背包等级，满级和余额不足时不扣款',()=>{
-  const p=reload({levels:[2,1],stash:[8,1],money:0})
+  const p=reload({levels:[2,0],stash:[8,1],money:0})
   assert.equal(warehouseCapacity(p),96)
-  assert.deepEqual(p.levels,[2,1])
+  assert.deepEqual(p.levels,[2])
   assert.equal(expandWarehouse(p),false)
   assert.equal(p.money,0)
   for(const [i,price] of warehousePrices.entries()){

@@ -38,8 +38,7 @@ export const kits = [
 export const knife={id:4,name:'破晓短刀',power:55,range:2.4,cooldown:.52}
 export const canClaimPistol=p=>!p.sidearm
 export const upgrades = [
-  {name:'扩容背包',icon:'pack',stat:'背包格数',showValues:true,values:[12,16,20,24],prices:[2500,6800,12600]},
-  {name:'脉冲增幅',icon:'bolt',stat:'提升武器伤害',values:[0,3,7,11],prices:[4000,9600,16800]}
+  {name:'扩容背包',icon:'pack',stat:'背包格数',values:[12,16,20,24],prices:[2500,6800,12600]}
 ]
 export const worth = list => list.reduce((sum,id)=>sum+items[id].price,0)
 export const byValue = (a,b)=>items[b].tier-items[a].tier||items[b].price-items[a].price
@@ -181,7 +180,7 @@ export function unpackRounds(p){
 }
 
 export function newProfile() {
-  return {money:2500, xp:0, equipped:0,sidearm:false,blade:true, levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
+  return {money:2500, xp:0, equipped:0,sidearm:false,blade:true, levels:[0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
     pockets:[{type:'ammo',id:0,count:90},null,null,null,null],reserve:[],collection:[],gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', showFps:false, hints:true, smoothMouse:true, steadyCamera:true}
 }
 export function readProfile(data,onRefund){
@@ -198,11 +197,13 @@ export function readProfile(data,onRefund){
   if(['auto','high','low'].includes(raw.quality))fresh.quality=raw.quality
   if(Number.isInteger(raw.warehouseLevel))fresh.warehouseLevel=clamp(raw.warehouseLevel,0,warehousePrices.length)
   if(Array.isArray(raw.inspected))fresh.inspected=relicIds.filter(id=>raw.inspected.includes(id))
-  // 三项升级存档的第二项为护盾，迁移成两项时退还其累计花费。
-  if(Array.isArray(raw.levels)&&raw.levels.length===3){
-    const level=raw.levels[1]
-    const refund=Number.isInteger(level)?[0,3200,10700,24700][level]:0
-    raw.levels.splice(1,1)
+  // 两项旧档为背包、伤害，三项旧档为背包、护盾、伤害。只保留背包等级，其余按累计花费退款。
+  const levels=raw.levels
+  if(Array.isArray(levels)&&(levels.length===2||levels.length===3)){
+    const paid=(level,totals)=>Number.isInteger(level)?totals[level]??0:0
+    const damage=paid(levels[levels.length-1],[0,4000,13600,30400])
+    const shield=levels.length===3?paid(levels[1],[0,3200,10700,24700]):0
+    const refund=damage+shield
     if(refund){
       fresh.money+=refund
       onRefund?.(refund)
