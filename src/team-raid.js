@@ -11,7 +11,7 @@ function smooth(obj,next,f){
 
 export class TeamRaid extends Raid {
   constructor(profile,{map,seed,primary,frame},link){
-    super({...profile,map,equipped:primary},seed)
+    super({...profile,map,equipped:primary},seed,null,frame.players.length)
     this.online=true
     this.link=link
     this.seq=frame.ack

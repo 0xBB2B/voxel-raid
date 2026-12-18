@@ -19,9 +19,10 @@ export const emptyCache=c=>c.empty??(c.opened&&!c.items.length&&!c.pending?.leng
 const aimReady=.9
 const reach=2.86
 const leanRange=.57
+const enemyHealthScale={2:2,3:2.5,4:3}
 
 export class Raid {
-  constructor(profile, seed=raidSeed(), shared=null) {
+  constructor(profile, seed=raidSeed(), shared=null, teamSize=1) {
     this.world=shared?.world??makeWorld(profile.map,seed)
     this.route=shared?.route??navigation(this.world)
     this.map=this.world.map
@@ -47,8 +48,10 @@ export class Raid {
       gear:{helmet:{...profile.gear.helmet},vest:{...profile.gear.vest}},
       meds:carriedMeds(profile),ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
     this.caches=shared?.caches??this.world.caches.map(c=>({...c,opened:false,items:[]}))
+    this.enemyDamageScale=teamSize>1?1.5:1
     this.enemies=shared?.enemies??this.world.drones.map((e,id)=>{
-      const hp=e.boss?bossHealth:e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
+      const baseHp=e.boss?bossHealth:e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
+      const hp=baseHp*(enemyHealthScale[teamSize]??1)
       return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+1.56,hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
         heading:id===0?Math.PI:this.rand()*6.28,phase:this.rand()*6.28,waypoint:null,wait:.65+this.rand()*1.55,wind:0,flash:0,
         path:[],planAt:0,callAt:0,...(e.boss?{cast:null,turn:0}:{})}
@@ -641,6 +644,7 @@ export class Raid {
     }
   }
   hit(damage,from,slot='vest') {
+    damage*=this.enemyDamageScale
     const p=this.player
     const gear=p.gear[slot]
     const absorbed=Math.min(gear.hp,Math.round(damage*protection[gear.level]/100))

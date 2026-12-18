@@ -84,10 +84,10 @@ export function battleAction(s,d){
   }else return
   s.version++
 }
-function seat(member,seed,shared){
+function seat(member,seed,shared,teamSize){
   const profile=member.profile
   if(profile.equipped<0||!ammoCount(carriedAmmo(profile)))claim(profile,pistol.id)
-  const raid=new Raid(profile,seed,shared)
+  const raid=new Raid(profile,seed,shared,teamSize)
   raid.player.x+=[-.85,.85,-2.55,2.55][member.id]
   // 地图种子公开给客户端。掉落与散布使用独立随机源。
   raid.rand=random(nonce())
@@ -101,9 +101,11 @@ export class Battle {
     this.map=map
     this.seats=[]
     this.tick=0
-    for(const member of members){
+    // 按出发人数固定本局强度，断线、撤离和阵亡都不会改变倍率。
+    const roster=[...members]
+    for(const member of roster){
       member.profile.map=map
-      this.seats.push(seat(member,seed,this.lead))
+      this.seats.push(seat(member,seed,this.lead,roster.length))
       this.lead??=this.seats[0].raid
     }
     const squad=this.seats.map(s=>s.raid)

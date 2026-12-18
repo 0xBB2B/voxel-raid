@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newProfile, settle } from '../src/progress.js'
+import { Raid } from '../src/raid.js'
 import { floorHeight } from '../src/station.js'
 import { TeamHost } from '../src/team-host.js'
 import { TeamRaid } from '../src/team-raid.js'
@@ -27,13 +28,70 @@ function launch(n=2){
   command(host,host.members.get(0),{type:'start'})
   return host
 }
+function squadBattle(map,n,seed){
+  const members=Array.from({length:n},(_,id)=>({id,name:'队员'+id,online:true,profile:newProfile()}))
+  return new Battle(members,map,seed)
+}
 function battle(map=0,n=2){
-  const b=new Battle(Array.from({length:n},(_,id)=>({id,name:'队员'+id,online:true,profile:newProfile()})),map,158)
+  const b=squadBattle(map,n,158)
   for(const e of b.lead.enemies)e.hp=0
   return b
 }
 const run=(b,n)=>{for(let i=0;i<n;i++)b.step()}
 const move=(s,data)=>acceptInput(s,{seq:s.seq+1,yaw:0,pitch:0,...data})
+
+test('两张地图的普通、重装哨兵和督军按出发人数增加血量，整队只计算一次',()=>{
+  for(const map of [0,1]){
+    const solo=new Raid({...newProfile(),map},0)
+    if(map)assert.ok(solo.boss)
+    assert.ok(solo.enemies.some(e=>e.elite&&!e.boss))
+    for(const [n,scale] of [[2,2],[3,2.5],[4,3]]){
+      const b=squadBattle(map,n,0)
+      const frame=snapshot(b.world(),b.seats[0],true)
+      const client=new TeamRaid(newProfile(),{map,seed:0,primary:0,frame},{id:0})
+      for(const {raid} of b.seats)assert.equal(raid.enemies,b.lead.enemies)
+      for(const {id,hp} of solo.enemies){
+        const e=b.lead.enemies[id]
+        assert.equal(e.max,hp*scale)
+        assert.equal(e.hp,e.max)
+        assert.equal(client.enemies[id].max,e.max)
+      }
+      assert.equal(b.lead.damage,solo.damage)
+    }
+  }
+})
+
+test('各人数下哨兵子弹和重装炮弹均为单人的 1.5 倍，护甲在倍率之后抵消伤害',()=>{
+  for(const n of [2,3,4]){
+    const b=squadBattle(0,n,0)
+    const r=b.seats.at(-1).raid
+    for(const s of b.seats.slice(0,-1))s.raid.finish('win')
+    for(const [elite,damage] of [[false,13],[true,38]]){
+      const e=r.enemies.find(a=>!!a.elite===elite)
+      Object.assign(e,{x:r.player.x,y:1.2,z:r.player.z-4,cycle:1,cooldown:0})
+      r.player.health=100
+      r.enemyAttack(e,tickDuration,r.eye)
+      for(let i=0;i<10&&r.shots.length;i++)r.shotsTick(tickDuration)
+      assert.equal(r.player.health,100-damage*1.5)
+    }
+    r.player.health=100
+    r.player.gear.vest={level:3,hp:40}
+    r.hit(20,{x:1,z:0})
+    assert.equal(r.player.gear.vest.hp,30)
+    assert.equal(r.player.health,80)
+  }
+})
+
+test('联机督军的连射、轰炸、冲锋震地各按 1.5 倍结算',()=>{
+  for(const [turn,damage] of [15,48,64].entries()){
+    const b=squadBattle(1,3,0),r=b.lead
+    for(const e of r.enemies)if(!e.boss)e.hp=0
+    r.boss.turn=turn
+    Object.assign(r.player,{x:-5.1,y:floorHeight,z:-57})
+    for(let i=0;i<180&&r.player.health===100;i++)b.step()
+    assert.equal(r.player.health,100-damage*1.5)
+  }
+})
 
 test('房主控制地图和出发，最多四人，换图重新准备，不传个人仓库',()=>{
   const host=new TeamHost(channel(),'队长',0)
@@ -111,7 +169,7 @@ test('队友不挡枪，最近的可见队员吸引哨兵，弹道只击中沿�
   assert.equal(e.last.z,c.player.z)
   a.shots.push({x:0,y:1,z:69,v:{x:0,y:0,z:1},speed:600,damage:20,life:.1})
   a.shotsTick(tickDuration)
-  assert.equal(c.player.health,80)
+  assert.equal(c.player.health,70)
   assert.equal(a.player.health,100)
   assert.equal(a.shots.length,0)
   c.damageEnemy({hit:e,point:{x:0,y:1,z:69},headshot:true},'fire')
@@ -121,9 +179,10 @@ test('队友不挡枪，最近的可见队员吸引哨兵，弹道只击中沿�
 test('炮击范围同时判定队员，先撤离的人不受后续打击',()=>{
   const b=battle(0,3),[a,c,d]=b.seats.map(s=>s.raid)
   d.finish('win')
+  a.player.x=-3
   a.explode({damage:50,v:{x:0,z:1}},{x:0,y:.9,z:77},'vest',c)
-  assert.equal(c.player.health,50)
-  assert.ok(a.player.health<100)
+  assert.equal(c.player.health,25)
+  assert.equal(a.player.health,62.5)
   assert.equal(d.player.health,100)
   b.collect()
   assert.equal(b.seats[1].events.filter(e=>e.type==='explosion').length,1)
