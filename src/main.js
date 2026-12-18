@@ -10,7 +10,7 @@ import { createView } from './view.js'
 import { homeContent } from './home.js'
 import { createGallery, roomContent } from './gallery.js'
 import { collectionRoom } from './rooms.js'
-import { atSlot, claim, fillPockets, moveStock, preferredSlot, purchase, repair, sellStock, unpack } from './warehouse.js'
+import { atSlot, claim, equipStock, fillPockets, moveStock, purchase, repair, sellStock, unpack } from './warehouse.js'
 import { extractTime, Raid } from './raid.js'
 import { maps } from './maps.js'
 import { ammoCount, ammoGrades, carriedAmmo } from './ammo.js'
@@ -68,7 +68,8 @@ function game(){
   const running=()=>screen==='play'||browsing()
   const animated=()=>running()||screen==='watch'||screen==='home'||screen==='loadout'||screen==='gallery'||screen==='catalog'
   const fps=createFpsMeter($('#fps'))
-  const syncFps=()=>fps.show(profile.showFps&&animated()&&!document.hidden)
+  const syncFps=()=>fps.show(profile.showFps&&!document.hidden)
+  syncFps()
   document.addEventListener('visibilitychange',syncFps)
   const input=controls({canvas,profile,touch,current:()=>screen,action,lobby,turn:(x,y)=>raid?.look(x,y)})
   const drag=cargoDrag(overlay,()=>raid,moveItem,action)
@@ -170,7 +171,6 @@ function game(){
     hudEl.inert=dialog
     hudEl.hidden=!raid||name==='result'||name==='watch'||name==='waiting'
     document.body.dataset.screen=screen
-    syncFps()
     if(name==='home'||name==='play')lobby.inspect(null)
     if(name==='loadout'||name==='gallery')home.hidden=true
     if(dialog){
@@ -227,7 +227,10 @@ function game(){
     renderPanel()
   }
   function changeKit(from,to){
-    if(!moveStock(profile,from,to))return notify('没有足够的空间放回物品')
+    if(to===undefined){
+      to=equipStock(profile,from)
+      if(!to)return notify(atSlot(profile,from)?.count?'口袋已满':'没有足够的空间放回物品')
+    }else if(!moveStock(profile,from,to))return notify('没有足够的空间放回物品')
     sounds.play({type:'pickup'})
     syncKit(to==='depot'?null:to)
   }
@@ -547,7 +550,7 @@ function game(){
       selection=key
       return renderPanel()
     }
-    if(verb==='wear')return changeKit(key,preferredSlot(profile,atSlot(profile,key)))
+    if(verb==='wear')return changeKit(key)
     if(verb==='unwear')return changeKit(key,'depot')
     if(verb==='unpack'||verb==='fill'){
       const ok=verb==='fill'?fillPockets(profile,key):unpack(profile)
@@ -598,6 +601,7 @@ function game(){
     }
     if(verb==='toggle') {
       profile[key]=!profile[key]
+      if(key==='showFps')syncFps()
       sounds.enable();sounds.level()
     }
     if(verb==='sell'){
@@ -623,6 +627,14 @@ function game(){
     renderPanel()
   }
 
+  overlay.addEventListener('contextmenu',e=>{
+    const item=e.target.closest('[data-equip]')
+    if(!item)return
+    e.preventDefault()
+    if(e.pointerType==='touch'||e.buttons&1)return
+    sounds.enable()
+    action(item.dataset.equip)
+  })
   document.addEventListener('click',e=>{
     if(e.target.id==='big-map') {
       const rect=e.target.getBoundingClientRect()

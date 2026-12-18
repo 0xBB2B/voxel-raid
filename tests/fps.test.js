@@ -30,7 +30,7 @@ test('帧数表按绘制间隔统计，每半秒更新，支持高刷新率和�
   assert.equal(el.textContent,'4 FPS')
 })
 
-test('关闭后停止刷新，恢复时排除暂停和后台时间',()=>{
+test('关闭后停止刷新，恢复时排除隐藏期间的时间',()=>{
   const el={hidden:true}
   const fps=createFpsMeter(el)
   fps.frame(10)

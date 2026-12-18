@@ -91,6 +91,7 @@ function itemCard(id,index,action='',place=null){
   const content=`${itemArt(item.art)}<b>${item.name}</b><small>${cash(item.price)}</small>`
   return `<${tag} ${attr} class="item ${place?'packed':''}"
     ${place?`data-cargo="${index}" draggable="false"`:''}
+    ${action==='store'&&id===goldRounds?'data-equip="pack-rounds"':''}
     style="--tier:${color};${place?gridStyle(place):''}" ${place?'aria-description':'title'}="${title}">
     <span class="rarity">${rarity}</span><i>${size.w}×${size.h}</i>
     ${place?`<span class="packed-content">${content}</span>`:content}
@@ -301,13 +302,13 @@ function sizeLabel(item){
 function stockTile(s,selection){
   const {name,tag,art,color}=describe(s)
   const size=sizeLabel(s),draggable=inDepot(s.key)
-  return `<button class="stock-cell ${s.size>1?'oversize':''}" data-action="focus-${s.key}" ${draggable?'data-from="'+s.key+'"':''}
+  return `<button class="stock-cell ${s.size>1?'oversize':''}" data-action="focus-${s.key}" ${draggable?`data-from="${s.key}" data-equip="wear-${s.key}"`:''}
       aria-label="${name} ${tag} · ${size}" aria-pressed="${selection===s.key}"
       style="--tier:${color};${s.col==null?'':gridStyle(s)}">
       ${art}<b>${name}</b>${tag?'<small>'+tag+'</small>':''}${s.size>1?'<i>'+size+'</i>':''}</button>`
 }
 function stockDetails(p,key,item){
-  if(!item)return `<aside class="stock-info"><p>拖动装备到对应栏位，或选中物品后点击装备。从左到右用弹，每格 ${ammoStack} 发同级子弹或 ${medkit.stack} 个医疗包。</p></aside>`
+  if(!item)return `<aside class="stock-info"><p>右键直接装备，也可拖到对应栏位。口袋从左到右用弹，每格 ${ammoStack} 发同级子弹或 ${medkit.stack} 个医疗包。</p></aside>`
   const {art,name,info,color}=describe(item)
   let actions=''
   if(item.type==='item'){

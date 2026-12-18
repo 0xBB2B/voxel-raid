@@ -197,6 +197,20 @@ export function moveStock(p,from,to){
   return true
 }
 
+// 一次只装入选中的那一叠，优先补齐同类口袋，装不下的留在原格。
+export function equipStock(p,key){
+  if(!inDepot(key))return
+  const item=atSlot(p,key)
+  if(!item)return
+  const target=preferredSlot(p,item)
+  if(!target)return
+  if(!pocket(target))return moveStock(p,key,target)&&target
+  const left=fillStacks(p.pockets,item)
+  if(left)item.count=left
+  else p.reserve.splice(Number(key.slice(1)),1)
+  return target
+}
+
 export function fillPockets(p,key){
   const item=atSlot(p,key)
   if(!inDepot(key)||!item||stackLimit(item.type)===1)return false

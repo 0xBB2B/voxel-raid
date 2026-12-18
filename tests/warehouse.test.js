@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, carriedAmmo, carriedMeds } from '../src/ammo.js'
-import { armor, buy, collected, expandWarehouse, expansionCost, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
+import { armor, buy, collected, expandWarehouse, expansionCost, goldRounds, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
+import { inventoryPanel, stash } from '../src/panels.js'
 import { Raid } from '../src/raid.js'
-import { atSlot, claim, fillPockets, moveStock, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
+import { atSlot, claim, equipStock, fillPockets, moveStock, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
 
 const reload=p=>readProfile(JSON.stringify(p))
 
@@ -138,6 +139,62 @@ test('每件枪械和防具单独占地，换装后仓库保留未携带的装�
   assert.equal(warehouse(p).used,37)
   assert.equal(p.reserve.filter(s=>s.type==='gun').length,4)
   assert.deepEqual(reload(p),p)
+})
+
+test('右键只绑定仓库可装备物品及行动背包里的整盒金弹',()=>{
+  const p=newProfile()
+  p.reserve=[{type:'gun',id:1},{type:'gear',id:'helmet',level:4,hp:23},{type:'ammo',id:0,count:30},{type:'med',id:0,count:3}]
+  p.stash[0]=1
+  const shortcuts=html=>Array.from(html.matchAll(/data-equip="([^"]+)"/g),m=>m[1]).sort()
+  assert.deepEqual(shortcuts(stash(p)),['wear-w0','wear-w1','wear-w2','wear-w3'])
+  const r=new Raid(p,3)
+  r.bag=[goldRounds,0]
+  r.secure=[goldRounds]
+  assert.deepEqual(shortcuts(inventoryPanel(r,false)),['pack-rounds'])
+  assert.ok(r.packGoldRounds())
+  assert.deepEqual(shortcuts(inventoryPanel(r,false)),[])
+})
+
+test('快捷装备自动选中三种武器栏和两种防具栏，换下的装备保留原耐久',()=>{
+  const p=newProfile()
+  p.blade=false
+  p.gear.helmet={level:3,hp:11}
+  p.gear.vest={level:4,hp:25}
+  p.reserve=[{type:'gun',id:2},{type:'gun',id:3},{type:'gun',id:4},
+    {type:'gear',id:'helmet',level:5,hp:48},{type:'gear',id:'vest',level:3,hp:14}]
+  for(const slot of ['primary','secondary','knife','helmet','vest']){
+    const item=p.reserve[0]
+    assert.equal(equipStock(p,'w0'),slot)
+    assert.deepEqual(atSlot(p,slot),item)
+  }
+  assert.deepEqual(p.reserve,[{type:'gun',id:0},{type:'gear',id:'helmet',level:3,hp:11},{type:'gear',id:'vest',level:4,hp:25}])
+  assert.deepEqual(reload(p),p)
+})
+
+test('快捷装入只移动所选一叠，先补同级再分到空格，口袋满时余量留在仓库',()=>{
+  const p=newProfile()
+  const ammo=(id,count)=>({type:'ammo',id,count}),med=count=>({type:'med',id:0,count})
+  p.pockets=[null,ammo(1,110),ammo(0,90),med(5),null]
+  p.reserve=[ammo(1,120),ammo(1,40),med(6),ammo(4,60)]
+  assert.equal(equipStock(p,'w1'),'p1')
+  assert.deepEqual(p.pockets,[ammo(1,30),ammo(1,120),ammo(0,90),med(5),null])
+  assert.equal(equipStock(p,'w1'),'p3')
+  assert.deepEqual(p.pockets.slice(3),[med(6),med(5)])
+  assert.equal(equipStock(p,'w0'),'p0')
+  assert.deepEqual(p.reserve,[ammo(1,30),ammo(4,60)])
+  const before=structuredClone(p)
+  for(const key of ['w0','w1','p0','primary','i1.0','w99'])assert.ok(!equipStock(p,key))
+  assert.deepEqual(p,before)
+  assert.deepEqual(reload(p),p)
+})
+
+test('仓库放不回换下的大件时快捷装备不会改变原配装或物品',()=>{
+  const p=newProfile()
+  p.reserve=[{type:'gun',id:2},...Array.from({length:91},()=>({type:'med',id:0,count:6}))]
+  assert.equal(warehouse(p).used,96)
+  const before=structuredClone(p)
+  assert.ok(!equipStock(p,'w0'))
+  assert.deepEqual(p,before)
 })
 
 test('同款防具耐久独立，换下、修复、碎裂和撤离不会覆盖其他同款',()=>{

@@ -20,15 +20,9 @@ button:not(:disabled):active{transform:translateY(2px);filter:brightness(.89)}
 #lobby,#hud,#overlay,.vignette{position:absolute;inset:0}
 #lobby{pointer-events:none;font-size:calc(20 * var(--unit))}
 #lobby button{pointer-events:auto}
-#fps{position:fixed;z-index:6;pointer-events:none;top:0;left:max(1.92em,env(safe-area-inset-left));min-width:5.15em;
+#fps{position:fixed;z-index:41;pointer-events:none;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);min-width:5.15em;
   text-align:center;color:var(--mint);background:#0c1c24e6;border-left:2px solid currentColor;
-  font:700 clamp(10px,min(.97vw,1.59vh),26px)/1.4 var(--num);font-variant-numeric:tabular-nums}
-body[data-screen=play] #fps{top:.15em}
-body[data-screen=home] #fps{top:auto;bottom:max(.5em,env(safe-area-inset-bottom));left:max(3.12vw,env(safe-area-inset-left))}
-body:is([data-screen=loadout],[data-screen=gallery]) #fps{left:50%;transform:translateX(-50%);top:1.5vh}
-@media (pointer:coarse){
-  body[data-screen=play] #fps{top:0;left:max(1.56em,env(safe-area-inset-left));line-height:1.1}
-}
+  font:700 clamp(10px,min(.97vw,1.59vh),26px)/1.1 var(--num);font-variant-numeric:tabular-nums}
 .vignette{
   background:linear-gradient(90deg,rgba(7,17,23,.54),rgba(6,17,21,.24) 31%,transparent 54%),
     linear-gradient(0deg,rgba(7,14,14,.55),transparent 21%,transparent 84%,rgba(5,18,26,.31)),
@@ -475,7 +469,6 @@ body[data-screen="play"] #scene{cursor:none}
   .mobile #blast-alert{top:3.9em;right:6.5em;left:auto;transform:none;font-size:.9em}
 }
 @media (max-aspect-ratio:49/50) {
-  body[data-screen=play] #fps{top:0;left:max(1.2em,env(safe-area-inset-left));line-height:1.1}
   #lobby{font-size:clamp(10px,min(3.23vw,1.62vh),28px)}
   .top{top:max(3.33vh,env(safe-area-inset-top));left:4vw;right:4vw}
   .profile{gap:.42em}
@@ -593,7 +586,6 @@ body[data-screen="play"] #scene{cursor:none}
 @media (max-height:345px) and (orientation:landscape){
   #lobby{font-size:2.91vh}
   #hud{font-size:10px}
-  body[data-screen=play] #fps{top:0;line-height:1}
   .mobile .tip{display:none}
   #stick{bottom:8em}
   .tactical{grid-template-columns:min(55vh,40vw) 1fr}
