@@ -82,6 +82,15 @@ export class Sounds {
         break
       case 'hostile':sound(329,136,.28,.14,'sawtooth');sound(2400,350,.16,.17,'noise');break
       case 'impact':if(!e.hit)sound(2900,510,.095,.18,'noise');break
+      case 'bossCast':
+        if(e.cast.id==='rush'){
+          sound(60,285,.87,.35,'sawtooth')
+          sound(103,39,.66,.4,'triangle')
+        }else{
+          const note=e.cast.id==='salvo'?1150:490
+          for(const delay of [0,.13,.26])sound(note,note*1.52,.105,.1,'square',delay)
+        }
+        break
       case 'warning':
         for(const delay of [0,.16,.32])sound(730,1150,.105,.12,'square',delay)
         break

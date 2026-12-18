@@ -18,3 +18,7 @@ export function random(seed) {
   }
 }
 export const pick = (rng, set) => set[Math.floor(rng() * set.length)]
+
+export function inside(x,z,s,pad=0) {
+  return Math.abs(x-s.x)<s.w*.5+pad && Math.abs(z-s.z)<s.d*.5+pad
+}

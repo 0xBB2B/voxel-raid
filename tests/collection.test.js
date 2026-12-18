@@ -14,8 +14,8 @@ const restore=p=>readProfile(JSON.stringify(p))
 const tick=(r,n,input={})=>{for(let i=0;i<n;i++)r.step(1/60,input)}
 
 test('金条保留原价，低一档物资的最高售价不超过高一档最低售价的一半',()=>{
-  const tiers=[0,1,2,3,4,5].map(t=>items.filter(i=>i.tier===t).map(i=>i.price))
-  assert.deepEqual(tiers[4],[5880])
+  const tiers=[0,1,2,3,4,5].map(t=>items.filter(i=>i.tier===t&&i.ammo==null).map(i=>i.price))
+  assert.deepEqual(tiers[4],[5880,8200])
   for(let i=1;i<tiers.length;i++){
     assert.ok(Math.min(...tiers[i-1])>0)
     assert.ok(Math.max(...tiers[i-1])*2<=Math.min(...tiers[i]))

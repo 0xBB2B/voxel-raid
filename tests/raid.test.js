@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { emptyCache, Raid } from '../src/raid.js'
 import { carriedAmmo, carriedMeds, medkit } from '../src/ammo.js'
-import { atSlot, purchase, repair, repairPrice } from '../src/warehouse.js'
+import { atSlot, moveStock, purchase, repair, repairPrice } from '../src/warehouse.js'
 import { buyAmmo, buyArmor, buyMedkit, equip, owned } from './prepare.js'
 import { maps } from '../src/maps.js'
 import { floorHeight, station } from '../src/station.js'
 import { direction, free, rayBox, visible, wallDistance } from '../src/physics.js'
-import { armor, buy, columns, generateLoot, items, kits, newProfile, occupied, pack, readProfile, sell, settle, tiers, worth } from '../src/progress.js'
+import { armor, buy, columns, generateLoot, goldRounds, items, kits, newProfile, occupied, pack, readProfile, sell, settle, tiers, worth } from '../src/progress.js'
 import { distance, random } from '../src/util.js'
 
 const tick=(r,s,input={})=>{
@@ -102,8 +102,10 @@ test('满包不会吞掉物品，交换后能带走更高价值的物资',()=>{
 test('墙体阻挡能量脉冲，击毁哨兵后生成一次掉落',()=>{
   const p=newProfile()
   assert.ok(buyAmmo(p,3,60))
+  assert.ok(moveStock(p,'p1','p0'))
   const r=new Raid(p,158)
   const e=r.enemies[0]
+  Object.assign(e,{x:0,z:46,wait:3})
   r.player.pitch=0
   const wall={x:0,z:61,y:0,w:2,h:3,d:1}
   r.world.walls.push(wall)
@@ -504,6 +506,7 @@ test('三种主武器的弹匣容量、紫弹伤害、自动换弹和升级一�
     p.money=12000
     assert.ok(buy(p,1))
     assert.ok(buyAmmo(p,3,90))
+    assert.ok(moveStock(p,'p1','p0'))
     const r=new Raid(p,827)
     r.enemies=[]
     assert.equal(r.kit.id,k.id)
@@ -578,9 +581,11 @@ function follow(r,goal){
 
 test('供电室内可以在同一个位置转身选择电闸或加密箱',()=>{
   const r=new Raid({...newProfile(),map:1},80)
-  Object.assign(r.player,{x:2,y:floorHeight,z:-50,yaw:Math.PI/2})
+  const box=r.caches.find(c=>c.y===floorHeight&&c.z>-51&&Math.abs(c.x)<7)
+  const side=Math.sign(box.x)
+  Object.assign(r.player,{x:side*2.35,y:floorHeight,z:-50.8,yaw:side*Math.PI/2})
   assert.equal(r.findInteraction().kind,'safe')
-  r.player.yaw=-Math.PI/4
+  r.player.yaw=-side*Math.PI/3
   assert.equal(r.findInteraction(),r.world.lever)
 })
 
@@ -622,6 +627,7 @@ for(const m of maps){
     assert.ok(buyArmor(p,'vest',level))
     for(let i=0;i<(m.hard?5:3);i++)assert.ok(buyMedkit(p))
     assert.ok(buyAmmo(p,grade,210))
+    assert.ok(moveStock(p,'p0','p4'))
     assert.equal(p.money,m.hard?620:360)
     const r=new Raid(p,3734)
     tick(r,.85,{forward:1})
@@ -629,15 +635,32 @@ for(const m of maps){
     tick(r,16)
     assert.ok(r.takeAll())
     r.closeLoot()
-    const expected=worth(r.bag)
+    let expected=worth(r.bag)
     assert.ok(expected>0)
     assert.equal(r.powered,!m.hard)
     if(m.hard){
       follow(r,r.world.lever)
       assert.equal(r.player.y,floorHeight)
       assert.ok(r.canPull())
+      if(r.action)tick(r,r.action.duration-r.action.t+1/60)
       r.step(1/60,{action:'interact'})
+      assert.equal(r.action?.type,'pull')
       tick(r,1.4)
+      assert.equal(r.boss.hp,0)
+      const cache=r.caches.find(c=>c.kind==='boss')
+      follow(r,cache)
+      if(r.action)tick(r,r.action.duration-r.action.t+1/60)
+      r.player.yaw=Math.atan2(cache.x-r.player.x,r.player.z-cache.z)
+      r.startAction('interact')
+      assert.equal(r.opened,cache)
+      tick(r,10)
+      assert.ok(r.take(cache.items.indexOf(goldRounds)))
+      r.takeAll()
+      r.closeLoot()
+      const n=r.ammunition.counts[4]
+      assert.ok(r.packGoldRounds())
+      assert.equal(r.ammunition.counts[4],n+120)
+      expected=worth(r.bag)
     }
     assert.ok(r.powered)
     follow(r,r.world.exits[0])

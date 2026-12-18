@@ -3,11 +3,11 @@ import { Blocks, group, glow, shade } from './blocks.js'
 import { wardenScale } from './physics.js'
 
 // 步行哨兵的髋部、膝关节和脚底随实际行进距离移动。
-export function warden(parent,elite) {
+export function warden(parent,elite,boss=false) {
   const root=group(parent), chest=group(root)
-  const paint=elite?0xe78015:0xb1322a
+  const paint=boss?0xc58b31:elite?0xe78015:0xb1322a
   const dark=0x212a35, black=0x111921, steel=0x4a5963, light=0xc8c5b8
-  const u=wardenScale(elite)
+  const u=wardenScale(elite,boss)
   root.scale.setScalar(u)
   const b=new Blocks(1.26)
   b.box(0,8.7,0,10,3.3,6.5,black)
@@ -47,6 +47,38 @@ export function warden(parent,elite) {
       b.box(4.07*s,29.46,-4.32,1.36,1.72,1.04,paint)
     }
   }
+  // 督军的肩部火箭巢、面甲、胸前熔炉和背部排气管。
+  const pods=[]
+  if(boss){
+    const trim=0xffc962,hot=0xff4f12
+    b.box(0,16.2,5.15,7.65,5.24,1.1,black)
+    b.box(0,16.77,5.8,5.23,4.19,.68,trim)
+    b.box(0,17.04,6.22,4.4,3.61,.26,0x561f13)
+    for(let i=-1;i<=1;i++)b.box(i*1.35,17.33,6.49,.84,3.04,.35,hot,-1.65)
+    b.box(0,25.98,5.86,11.76,1.08,1.22,trim)
+    b.box(0,20,5.47,5.74,2.66,1.32,0xd7d1bb)
+    for(let i=-1;i<=1;i++)b.box(i*1.57,20.47,6.17,.72,1.42,.3,black)
+    for(const s of [-1,1]){
+      b.box(s*5.57,25.74,.6,1.79,5.04,4.76,trim)
+      b.box(s*4.67,30.7,.6,2.59,1.44,3.91,paint)
+      b.box(s*8.4,19.1,-3.96,3.35,9.26,3.2,black)
+      b.box(s*8.4,28.13,-3.96,3.57,1.34,3.5,trim)
+      b.box(s*6.32,11.52,8.88,2.14,1.1,4.8,trim)
+      b.box(s*7.16,11.68,13.51,4.25,4.83,2.32,black)
+      b.box(s*7.16,12.61,14.72,2.85,3,.26,hot,-1.7)
+      b.box(s*7.16,13.34,14.95,1.68,1.48,.26,0xffde7d,-1.7)
+      const pod=group(chest,s*8.37,22,.1),rack=new Blocks()
+      rack.box(0,0,0,5.85,5.46,7.4,dark)
+      rack.box(0,5.36,0,6.17,.78,7.7,paint)
+      rack.box(s*2.85,.15,0,.55,5.12,7.8,trim)
+      for(const x of [-1.26,1.26])for(const y of [1.57,3.86]){
+        rack.box(x,y-.94,3.82,2,1.95,.5,black)
+        rack.box(x,y-.64,4.13,1.25,1.26,.4,hot,-1.25)
+      }
+      rack.mesh(pod,false)
+      pods.push(pod)
+    }
+  }
   const model=b.mesh(chest,false)
   const flash=new T.Mesh(model.geometry,new T.MeshBasicMaterial({color:0xffac75,depthWrite:false,transparent:true}))
   chest.add(flash)
@@ -84,6 +116,11 @@ export function warden(parent,elite) {
       const wave=Math.sin(cycle)*leg.s
       leg.joint.rotation.x=wave*.45*walk
       leg.shin.rotation.x=Math.max(0,Math.cos(cycle)*leg.s)*.52*walk
+    }
+    if(boss){
+      for(const pod of pods)pod.rotation.x=e.cast?.id==='volley'?-.36*e.wind:0
+      if(e.cast?.id==='rush')chest.rotation.x+=.23*e.wind
+      if(e.cast?.id==='salvo')chest.rotation.x-=.07*Math.abs(Math.sin(e.cast.t*24))
     }
     eye.material.opacity=.39+.57*e.wind
     eye.scale.setScalar(14+e.wind*11)

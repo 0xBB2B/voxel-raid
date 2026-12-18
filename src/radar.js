@@ -141,10 +141,10 @@ export class Radar {
     for(const c of r.caches) {
       if(emptyCache(c)||(layer&&upper(c)!==(layer===2)))continue
       const rare=c.kind==='safe'||c.kind==='elite'
-      marker(g,X(c.x),Z(c.z),big?n*(layer?.014:.007):n*.018,rare?'#f39eff':'#ffcf41','gem')
+      marker(g,X(c.x),Z(c.z),big?n*(layer?.014:.007):n*.018,c.kind==='boss'?'#ffae38':rare?'#f39eff':'#ffcf41','gem')
     }
     if(!big)for(const e of r.enemies) {
-      if(e.hp>0&&e.alert>0&&(!layer||Math.abs(e.base-p.y)<2.3))marker(g,X(e.x),Z(e.z),n*.018,'#ff6151')
+      if(e.hp>0&&e.alert>0&&(!layer||Math.abs(e.base-p.y)<2.3))marker(g,X(e.x),Z(e.z),n*(e.boss?.028:.018),e.boss?'#ffa825':'#ff6151')
     }
     for(const e of w.exits) {
       const color=r.powered?'#69ffbf':'#becad4'

@@ -6,6 +6,7 @@ import { blastRadius, cargoNames, emptyCache, extractTime, lowHealth } from './r
 import { armor, items, tiers, worth } from './progress.js'
 import { ammoGrades } from './ammo.js'
 import { visible } from './physics.js'
+import { bossName } from './boss.js'
 import { inStation, upper } from './station.js'
 
 export const keycap=key=>`<kbd>${key}</kbd>`
@@ -48,7 +49,7 @@ const markup=(r,touch)=>`
   <div id="action" hidden><b></b>${bar('progress')}</div>
   <div id="evac" hidden><b></b>${bar('evac-progress')}</div>
   <div id="feed" hidden></div>
-  <div id="blast-alert" hidden>${icon('target')}炮击预警　离开红圈</div>
+  <div id="blast-alert" hidden>${icon('target')}<span id="warning-text"></span></div>
   ${touch?`<div class="touch">
     <div id="stick" data-control="stick"><i></i></div>
     ${ctrl('aim','target','开镜')}${ctrl('jump','jump','跳跃')}
@@ -137,7 +138,7 @@ function indicators(g,w,h,u,camera,raid,warning) {
     const pt=proj(camera,c.x,c.y+1.17,c.z,w,h)
     if(!pt||!visible(raid.world.walls,raid.eye,{x:c.x,y:c.y+.97,z:c.z}))continue
     const [x,y]=pt
-    const col=c.kind==='safe'||c.kind==='elite'?'#ec99ff':'#ffcf3e'
+    const col=c.kind==='boss'?'#ffae38':c.kind==='safe'||c.kind==='elite'?'#ec99ff':'#ffcf3e'
     g.save()
     g.translate(x,y);g.rotate(Math.PI/4)
     g.fillStyle='#192125d5';g.fillRect(-8*u,-8*u,16*u,16*u)
@@ -152,12 +153,12 @@ function indicators(g,w,h,u,camera,raid,warning) {
   }
   for(const e of raid.enemies){
     if(!e.hp||(!e.elite&&e.wind<=.22)||e.alert<=0&&distance(e,p)>(raid.scoped?raid.kit.range:20))continue
-    const pt=proj(camera,e.x,e.ground?e.base+(e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
+    const pt=proj(camera,e.x,e.ground?e.base+(e.boss?3.68:e.elite?3.1:2.54):e.y+1.13,e.z,w,h)
     if(!pt||!visible(raid.world.walls,raid.eye,e))continue
     const [x,y]=pt
     g.font='800 '+14*u+'px sans-serif';g.shadowBlur=4
-    g.fillStyle=e.target?'#ffab69':'#ffd2b3'
-    g.fillText(e.target?'重装哨兵 · 蓄力':e.elite?'重装哨兵':'!',x,y-6*u)
+    g.fillStyle=e.boss?'#ffd277':e.target?'#ffab69':'#ffd2b3'
+    g.fillText(e.boss?'◆ '+bossName+' ◆':e.target?'重装哨兵 · 蓄力':e.elite?'重装哨兵':'!',x,y-6*u)
     g.shadowBlur=0
   }
 }
@@ -253,7 +254,7 @@ export class HUD {
     const r=this.raid
     if((e.type==='fire'||e.type==='slash')&&e.hit) {
       this.hitMark={until:r.elapsed+.17,kill:e.kill}
-      if(e.kill)this.message('击毁'+(e.hit.elite?'重装':'')+'哨兵  +24 经验')
+      if(e.kill)this.message(e.hit.boss?'击毁'+bossName+'，可搜索督军战利箱':'击毁'+(e.hit.elite?'重装':'')+'哨兵  +24 经验')
     }
     if(e.type==='message')this.message(e.message)
     if(e.type==='hurt')this.from=Math.atan2(e.from.x,-e.from.z)
@@ -347,9 +348,12 @@ export class HUD {
       fill('evac-progress',r.extract/extractTime)
     }
     el.feed.hidden=r.elapsed>this.feedUntil||!this.feedUntil
-    el['blast-alert'].hidden=true
-    for(const target of r.blastTargets()){
-      if(Math.hypot(p.x-target.x,p.y+p.height*.5-target.y,p.z-target.z)<blastRadius){
+    const cast=r.boss?.cast
+    el['blast-alert'].hidden=!cast
+    if(cast)set('warning-text',cast.name+'　'+cast.hint)
+    else for(const target of r.blastTargets()){
+      if(Math.hypot(p.x-target.x,p.y+p.height*.5-target.y,p.z-target.z)<(target.radius??blastRadius)){
+        set('warning-text','炮击预警　离开红圈')
         el['blast-alert'].hidden=false
         break
       }

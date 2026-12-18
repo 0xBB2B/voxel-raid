@@ -10,7 +10,7 @@ import { extractTime, Raid } from './raid.js'
 import { maps } from './maps.js'
 import { ammoCount, ammoGrades, carriedAmmo } from './ammo.js'
 import { inStation, upper } from './station.js'
-import { readProfile, profileKey, settle, buy, sell, upgrades, syncSupplies, kits, pistol, canClaimPistol, armor, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
+import { readProfile, profileKey, settle, buy, sell, upgrades, unpackRounds, syncSupplies, kits, pistol, canClaimPistol, armor, items, secureCapacity, expandWarehouse, warehouseCapacity } from './progress.js'
 import { cargoDrag, outfitDrag } from './drag.js'
 import { controls } from './input.js'
 import { Sounds } from './audio.js'
@@ -134,7 +134,7 @@ function game(){
     const danger=!hud.refs['blast-alert'].hidden
     const hurt=raid.underFire>0
     const evacuating=raid.extracting?'撤离 '+Math.max(0,extractTime-raid.extract).toFixed(1)+' 秒':'行动中'
-    set('#live-state',danger?'炮击预警':hurt?'正在受击':evacuating)
+    set('#live-state',danger?(raid.boss?.cast?.name||'炮击预警'):hurt?'正在受击':evacuating)
     set('#live-hp',raid.player.health)
     if(screen!=='loot')set('#live-time',clockText(raid.timeLeft))
     overlay.classList.toggle('danger',danger||hurt)
@@ -194,6 +194,7 @@ function game(){
     stack=[]
   }
   function syncKit(next=null){
+    unpackRounds(profile)
     selection=next
     save()
     showHome()
@@ -324,6 +325,16 @@ function game(){
       save();showHome()
       return
     }
+    if(name==='pack-rounds'){
+      if(screen!=='bag'||drag.active)return
+      if(raid.action||raid.switching)return notify('请等当前动作完成')
+      if(!raid.packGoldRounds())return notify('口袋空间不足，请留出一格')
+      sounds.play({type:'pickup'})
+      syncSupplies(profile,raid)
+      save()
+      notify('120 发金弹已放入口袋')
+      return renderPanel()
+    }
     if(name==='all'){
       if(drag.active||!raid.opened.items.length&&raid.searchDuration)return
       const before=raid.bag.length
@@ -386,16 +397,6 @@ function game(){
         type==='gear'?armor[id].name:kits[i].name
       notify(label+'已入库，前往仓库配装')
       return syncKit()
-    }
-    if(verb==='prefer'){
-      if(!carriedAmmo(profile).counts[i])return
-      profile.grade=i
-      return syncKit(selection)
-    }
-    if(verb==='load'){
-      if(raid.action)return notify('请等'+raid.action.label+'完成后再切换')
-      if(raid.startAction('reload',i))back()
-      return
     }
     if(verb==='map') {
       profile.map=i

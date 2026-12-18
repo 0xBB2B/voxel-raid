@@ -14,7 +14,7 @@ export const ammoGrades=[
 export const ammoCount=ammo=>ammo.counts.reduce((sum,n)=>sum+n,0)
 export const emptyAmmo=()=>({grade:0,counts:ammoGrades.map(()=>0)})
 export const ammoDamage=(base,grade)=>base*(grade+1)/5
-export function availableGrade(ammo){
+function availableGrade(ammo){
   if(Number.isInteger(ammo.grade)&&ammo.counts[ammo.grade]>0)return ammo.grade
   for(let i=ammoGrades.length-1;i>=0;i--)if(ammo.counts[i]>0)return i
   return -1
@@ -61,18 +61,30 @@ export const carriedMeds=p=>p.pockets.reduce((n,s)=>n+(s?.type==='med'?s.count:0
 export function carriedAmmo(p){
   const ammo=emptyAmmo()
   for(const s of p.pockets)if(s?.type==='ammo')ammo.counts[s.id]+=s.count
-  ammo.grade=Math.max(0,availableGrade({...ammo,grade:p.grade}))
+  ammo.grade=firstAmmo(p.pockets)?.id??0
   return ammo
 }
 
-// 相同物资从最后一个口袋开始消耗，保留其它格的位置。
-export function remainingPockets(pockets,ammo,meds){
-  const counts=ammo.counts.slice()
-  return pockets.map(s=>{
-    if(!s)return null
-    const count=Math.min(s.count,s.type==='med'?meds:counts[s.id])
-    if(s.type==='med')meds-=count
-    else counts[s.id]-=count
-    return count?{...s,count}:null
-  })
+export const firstAmmo=pockets=>pockets.find(s=>s?.type==='ammo')
+
+// 弹匣只装同级子弹，遇到下一种弹药即停止，跳过空格和药包。
+export function loadable(pockets,grade){
+  let count=0
+  for(const s of pockets){
+    if(s?.type!=='ammo')continue
+    if(s.id!==grade)break
+    count+=s.count
+  }
+  return count
+}
+
+export function consume(pockets,type){
+  for(let i=0;i<pockets.length;i++){
+    const index=type==='ammo'?i:pockets.length-1-i
+    const item=pockets[index]
+    if(item?.type!==type)continue
+    item.count--
+    if(!item.count)pockets[index]=null
+    return item.id
+  }
 }

@@ -1,11 +1,12 @@
 import { applyMove, planMove } from './cargo.js'
+import { bossHealth, bossTick } from './boss.js'
 import { makeWorld } from './maps.js'
-import { ammoCount, ammoDamage, ammoGrades, availableGrade, carriedAmmo, carriedMeds, medkit } from './ammo.js'
+import { ammoCount, ammoDamage, ammoGrades, ammoStack, carriedAmmo, carriedMeds, consume, fillStacks, firstAmmo, loadable, medkit } from './ammo.js'
 import { navigation } from './navigation.js'
 import { upper } from './station.js'
 import { clamp, distance, ease, mix, random, wrapAngle } from './util.js'
 import { free, direction, enemyHit, walk, radius, rayBox, vertical, visible, wallDistance } from './physics.js'
-import { armor, byValue, generateLoot, isRelic, items, kits, knife, occupied, pistol, protection, tiers, upgrades } from './progress.js'
+import { armor, byValue, generateLoot, goldRounds, isRelic, items, kits, knife, occupied, pistol, protection, tiers, upgrades } from './progress.js'
 
 export const extractTime=5
 export const inspectionTime=3
@@ -13,7 +14,7 @@ export const lowHealth=35
 export const switchTime=.3
 export const blastRadius=5
 const chargeTime=.6
-export const cargoNames={case:'物资箱',safe:'加密物资箱',patrol:'哨兵残骸',elite:'重装哨兵残骸',drop:'落地物资'}
+export const cargoNames={case:'物资箱',safe:'加密物资箱',patrol:'哨兵残骸',elite:'重装哨兵残骸',boss:'督军战利箱',drop:'落地物资'}
 export const emptyCache=c=>c.opened&&!c.items.length&&!c.pending?.length
 const aimReady=.9
 const reach=2.86
@@ -21,7 +22,7 @@ const leanRange=.57
 
 export class Raid {
   constructor(profile, seed=Date.now()) {
-    this.world=makeWorld(profile.map)
+    this.world=makeWorld(profile.map,seed)
     this.route=navigation(this.world)
     this.map=this.world.map
     this.rand=random(seed)
@@ -32,7 +33,7 @@ export class Raid {
     this.primary=equipped&&equipped!==pistol?equipped:null
     this.sidearm=profile.sidearm
     this.blade=profile.blade
-    this.startPockets=profile.pockets
+    this.pockets=profile.pockets.map(s=>s&&{...s})
     this.ammunition=carriedAmmo(profile)
     this.pistolRounds=this.sidearm?pistol.rounds:0
     this.slot=this.sidearm?2:3
@@ -49,11 +50,12 @@ export class Raid {
       meds:carriedMeds(profile),ammo:this.loadSize(this.ammunition.grade),cooldown:0,aim:0,aiming:false,lean:0,zoom:0}
     this.caches=this.world.caches.map(c=>({...c,opened:false,items:[]}))
     this.enemies=this.world.drones.map((e,id)=>{
-      const hp=e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
+      const hp=e.boss?bossHealth:e.elite?(this.map.hard?272:200):(this.map.hard?124:86)+(e.ground?15:0)
       return {...e,id,home:{x:e.x,z:e.z,y:e.base},y:e.base+1.56,hp,max:hp,cooldown:0,alert:0,stride:0,gait:0,target:null,cycle:id%4,
         heading:id===0?Math.PI:this.rand()*6.28,phase:this.rand()*6.28,waypoint:null,wait:.65+this.rand()*1.55,wind:0,flash:0,
-        path:[],planAt:0,callAt:0}
+        path:[],planAt:0,callAt:0,...(e.boss?{cast:null,turn:0}:{})}
     })
+    this.boss=this.enemies.find(e=>e.boss)
     this.shots=[]
     this.bag=[]
     this.secure=[]
@@ -89,9 +91,10 @@ export class Raid {
   }
   loadSize(grade){
     if(this.kit===pistol)return Math.min(pistol.charge,this.pistolRounds)
-    return Math.min(this.kit.charge||0,this.ammunition.counts[grade]||0)
+    return Math.min(this.kit.charge||0,loadable(this.pockets,grade))
   }
   *blastTargets(){
+    if(this.boss?.cast)yield* this.boss.cast.zones
     for(const e of this.enemies)if(e.hp&&e.target)yield e.target
     for(const shot of this.shots)if(shot.target)yield shot.target
   }
@@ -221,7 +224,7 @@ export class Raid {
       this.action={type,label:'使用医疗包',duration:1.65,t:0}
     } else if(type==='reload'){
       if(this.kit===knife)return
-      grade??=this.kit===pistol?0:availableGrade(this.ammunition)
+      grade??=this.kit===pistol?0:firstAmmo(this.pockets)?.id
       if(!Number.isInteger(grade)||!this.loadSize(grade)||this.kit===pistol&&grade!==0)return
       if(grade===this.grade&&p.ammo===this.loadSize(grade))return
       this.action={type,grade,label:'装填'+ammoGrades[grade].name,duration:this.kit.reload,t:0}
@@ -305,6 +308,23 @@ export class Raid {
   retrieve(index){
     return this.moveItem('secure',index,'bag')
   }
+  packGoldRounds(){
+    const index=this.bag.indexOf(goldRounds)
+    if(index<0||this.action||this.switching||this.opened||this.result)return false
+    const pockets=this.pockets.map(s=>s&&{...s})
+    if(fillStacks(pockets,{type:'ammo',id:items[goldRounds].ammo,count:ammoStack}))return false
+    this.bag.splice(index,1)
+    const previous=this.ammunition.grade
+    this.pockets=pockets
+    this.ammunition=carriedAmmo(this)
+    if(this.primary&&previous!==this.ammunition.grade){
+      // 换下的弹匣仍计入口袋余量，新等级需重新装填。
+      if(this.slot===1)this.player.ammo=0
+      else if(this.holstered[1])this.holstered[1].ammo=0
+    }
+    if(this.slot===1&&!this.player.ammo)this.startAction('reload')
+    return true
+  }
   takeAll(){
     if(!this.opened)return false
     const list=this.opened.items
@@ -351,6 +371,7 @@ export class Raid {
       this.events.push({type:'charged'})
     }
     if(a.type==='heal') {
+      consume(this.pockets,'med')
       this.player.meds--
       this.player.health=Math.min(100,this.player.health+medkit.heal)
       this.events.push({type:'healed'})
@@ -437,7 +458,7 @@ export class Raid {
     p.cooldown=this.kit.cooldown
     p.ammo--
     if(this.kit===pistol)this.pistolRounds--
-    else this.ammunition.counts[this.ammunition.grade]--
+    else this.ammunition.counts[consume(this.pockets,'ammo')]--
     this.makeNoise(23)
     const angle=this.spreadRand()*Math.PI*2, offset=this.spread*Math.sqrt(this.spreadRand())
     const v=direction(p.yaw+Math.cos(angle)*offset/Math.cos(p.pitch),p.pitch+Math.sin(angle)*offset)
@@ -465,8 +486,9 @@ export class Raid {
       hit.hp=Math.max(0,Math.round((hit.hp-damage)*10)/10)
       if(hit.hp===0){
         hit.target=null
+        if(hit.boss)hit.cast=null
         this.kills++
-        this.caches.push({x:hit.x,z:hit.z,y:hit.base,kind:hit.elite?'elite':'patrol',items:[],opened:false})
+        this.caches.push({x:hit.x,z:hit.z,y:hit.base,kind:hit.boss?'boss':hit.elite?'elite':'patrol',items:[],opened:false})
       } else {
         hit.flash=.096
         this.alert(hit)
@@ -572,14 +594,15 @@ export class Raid {
     for(const e of this.enemies) {
       if(!e.hp)continue
       const x0=e.x,z0=e.z
-      const height=e.elite?1.73:e.ground?1.38:1.49+Math.sin(this.elapsed*2.4+e.phase)*.114
+      const height=e.boss?1.96:e.elite?1.73:e.ground?1.38:1.49+Math.sin(this.elapsed*2.4+e.phase)*.114
       e.y=e.base+height
       e.flash=Math.max(0,e.flash-dt)
       e.alert=Math.max(0,e.alert-dt)
       const d=distance(p,e)
       const detect=(e.alert?34:p.crouch?12:p.sprint?26:20)+(e.elite?3:0)+(this.map.hard?2:0)
       const clear=d<detect&&visible(this.world.walls,e,eye)
-      if(clear) {
+      if(e.boss)bossTick(this,e,dt,clear)
+      else if(clear) {
         this.alert(e)
         e.heading=Math.atan2(p.x-e.x,e.z-p.z)
         if(d>(e.ground?5.7:8.4)){
@@ -623,14 +646,15 @@ export class Raid {
     if(!p.health)this.finish('down')
   }
   explode(b,point,directSlot){
-    this.events.push({type:'explosion',point})
+    const range=b.target?.radius??blastRadius
+    this.events.push({type:'explosion',point,radius:range})
     const p=this.player
     const center={x:p.x,y:p.y+p.height*.5,z:p.z}
     const dx=point.x-p.x,dz=point.z-p.z
     const d=Math.hypot(dx,point.y-center.y,dz)
     // 直击和溅射只结算一次。隔墙或隔着楼板时，爆炸无法传到玩家身上。
-    if(!directSlot&&(d>=blastRadius||!visible(this.world.walls,point,center)))return
-    const scale=directSlot?1:Math.min(1,(blastRadius-d)/(blastRadius-1))
+    if(!directSlot&&(d>=range||!visible(this.world.walls,point,center)))return
+    const scale=directSlot?1:Math.min(1,(range-d)/(range-1))
     const from=Math.hypot(dx,dz)>.1?{x:dx,z:dz}:{x:-b.v.x,z:-b.v.z}
     this.hit(Math.max(1,Math.round(b.damage*scale)),from,directSlot||'vest')
   }

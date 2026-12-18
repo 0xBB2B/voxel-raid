@@ -20,7 +20,7 @@ test('白弹免费，付费弹单价逐级翻倍，五个等级各占一格，�
     const balance=p.money
     assert.ok(buyAmmo(p,i,60))
     assert.equal(p.money,balance-60*price)
-    assert.equal(carriedAmmo(p).grade,i)
+    assert.equal(carriedAmmo(p).grade,0)
   }
   assert.equal(ammoCount(carriedAmmo(p)),300)
   assert.ok(purchase(p,'ammo',0,1200))
@@ -31,13 +31,12 @@ test('白弹免费，付费弹单价逐级翻倍，五个等级各占一格，�
   assert.equal(r.player.ammo,kits[0].charge)
 })
 
-test('零余额可领白弹和换优先等级，越限、余额不足和异常数量不改变存档',()=>{
+test('零余额可领白弹，越限、余额不足和异常数量不改变存档',()=>{
   const p=emptyStock()
   p.money=8
   assert.ok(buyAmmo(p,4,1))
   assert.ok(buyAmmo(p,0,298))
   assert.equal(p.money,0)
-  p.grade=4
   const before=JSON.stringify(p)
   for(const [grade,n] of [[4,1],[0,99999999],[0,0],[0,-1],[0,NaN],[0,.5],[1,Infinity],[2,'1'],[5,1],[-1,1],[1.5,1]]){
     assert.equal(purchase(p,'ammo',grade,n),false)
@@ -89,34 +88,39 @@ test('三种主武器的实际命中伤害都按升级后的基础值乘对应�
   }
 })
 
-test('中途换弹不会多扣或多给，手动切换保留原等级余弹，装填结束才改变伤害',()=>{
+test('中途换弹只装前面的同级子弹，跳过空位和药包，不能越过不同等级提前装填',()=>{
   const p=emptyStock()
-  assert.ok(buyAmmo(p,1,2))
-  assert.ok(buyAmmo(p,4,26))
-  const r=new Raid(p,100)
+  const rounds=(id,count)=>({type:'ammo',id,count})
+  p.pockets=[rounds(4,1),{type:'med',id:0,count:3},rounds(4,25),rounds(1,2),rounds(4,8)]
+  p.grade=1
+  const r=new Raid(readProfile(JSON.stringify(p)),100)
   r.enemies=[]
   r.fire()
-  assert.deepEqual([r.player.ammo,r.reserve],[23,4])
+  assert.deepEqual([r.player.ammo,r.reserve],[23,12])
+  assert.equal(r.pockets[0],null)
+  assert.equal(p.pockets[0].count,1)
+  assert.ok(!r.startAction('reload',1))
   assert.ok(r.startAction('reload'))
   r.updateAction(r.kit.reload,{})
-  assert.deepEqual([r.player.ammo,r.reserve],[24,3])
-  assert.equal(r.ammunition.counts[4],25)
-  assert.ok(!r.startAction('reload',3))
-  assert.ok(r.startAction('reload',1))
-  assert.ok(!r.startAction('reload',4))
-  r.updateAction(.4,{})
-  assert.equal(r.damage,r.baseDamage)
+  assert.deepEqual([r.player.ammo,r.reserve],[24,11])
+  assert.equal(r.ammunition.counts[4],33)
+  for(let i=0;i<24;i++){r.player.cooldown=0;r.fire()}
   r.updateAction(r.kit.reload,{})
-  assert.equal(r.damage,r.baseDamage*.4)
-  assert.deepEqual([r.player.ammo,r.reserve],[2,25])
-  assert.ok(!r.startAction('reload'))
-  assert.ok(r.startAction('reload',4))
+  assert.equal(r.player.ammo,1)
+  r.player.cooldown=0
+  r.fire()
+  assert.equal(r.action.grade,1)
+  assert.equal(r.grade,4)
   r.updateAction(r.kit.reload,{})
-  assert.deepEqual(r.ammunition.counts,[0,2,0,0,25])
-  assert.deepEqual([r.player.ammo,r.reserve],[24,3])
+  assert.deepEqual([r.grade,r.player.ammo,r.reserve],[1,2,8])
+  assert.equal(r.pockets[1].count,3)
+  assert.equal(r.pockets[4].count,8)
+  r.finish('win')
+  settle(p,r)
+  assert.deepEqual(p.pockets,[null,{type:'med',id:0,count:3},null,rounds(1,2),rounds(4,8)])
 })
 
-test('持续开火先用完当前等级，随后按最高剩余等级装填，用完后按 R 也不能补弹',()=>{
+test('持续开火按口袋从左到右装填，用完后按 R 也不能补弹',()=>{
   const p=emptyStock()
   for(const [i,n] of [[0,3],[3,1],[4,2],[1,25]])assert.ok(buyAmmo(p,i,n))
   const r=new Raid(p,147)
@@ -128,7 +132,7 @@ test('持续开火先用完当前等级，随后按最高剩余等级装填，�
     if(ammoCount(r.ammunition)!==prev)fired.push(r.ammunition.grade)
     assert.equal(r.player.ammo+r.reserve,31-fired.length)
   }
-  assert.deepEqual(fired,[...Array(25).fill(1),4,4,3,0,0,0])
+  assert.deepEqual(fired,[0,0,0,3,4,4,...Array(25).fill(1)])
   assert.equal(r.player.ammo,0)
   assert.equal(r.reserve,0)
   assert.equal(r.action,null)

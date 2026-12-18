@@ -210,7 +210,7 @@ test('旧档转换保留重复读档前后的库存、弹药等级、口袋、�
     ammunition:{grade:2,counts:[40,40,40,40,140]},stash:[0,0,0,0,0,0,0,0,0,0,1],
     gear:{helmet:{level:1,hp:6},vest:{level:6,hp:82}}})
   assert.equal(old.money,700)
-  assert.equal(old.grade,2)
+  assert.equal(carriedAmmo(old).grade,2)
   assert.equal(old.equipped,1)
   assert.equal(old.sidearm,true)
   assert.deepEqual(old.reserve.filter(s=>s.type==='gun').map(s=>s.id),[0,2])

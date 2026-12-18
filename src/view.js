@@ -67,11 +67,12 @@ function supply(scene,c) {
   if(box) {
     crate(b,0,0,0,1.08,0,safe)
   } else {
-    const color=c.kind==='elite'?0xe09b28:c.kind==='drop'?0x637654:0x434950
+    const color=c.kind==='boss'?0xffbe3e:c.kind==='elite'?0xe09b28:c.kind==='drop'?0x637654:0x434950
     b.box(0,.03,0,.85,.36,.6,color,16)
     b.box(0,.35,0,.77,.16,.54,tint(color,1.4),16)
     for(const s of [-1,1]) b.box(s*.23,.01,0,.113,.51,.62,0x1d232a)
     b.box(0,.22,0,.29,.08,.61,0x6fffb6,-1)
+    if(c.kind==='boss')b.box(0,.5,0,.39,.14,.38,0xffcd57,-1.2)
   }
   const closed=b.mesh(node,box,true)
   let opened
@@ -298,6 +299,9 @@ function effects(scene) {
         zones.push({fill,rim,pulse})
       }
       const {fill,rim,pulse}=zones[count++]
+      const radius=target.radius??blastRadius
+      fill.scale.setScalar(radius/blastRadius)
+      rim.scale.setScalar(radius/blastRadius)
       const t=raid.elapsed*2.5%1
       for(const mesh of [fill,rim,pulse]){
         mesh.visible=true
@@ -306,20 +310,21 @@ function effects(scene) {
       fill.material.opacity=.16+.09*Math.sin(t*6.28)
       rim.material.opacity=.97
       pulse.material.opacity=.88*(1-t)
-      pulse.scale.setScalar(blastRadius*t)
+      pulse.scale.setScalar(radius*t)
     }
     for(;count<zones.length;count++){
       const {fill,rim,pulse}=zones[count]
       fill.visible=rim.visible=pulse.visible=false
     }
   }
-  function explode(point){
+  function explode(point,radius){
     let fx=flashes.find(f=>f.life<=0)
     if(!fx){
       fx={wave:circle(.9,1,0xffab48),flash:glow(scene,0,0,0,3.5,0xff8028,1)}
       flashes.push(fx)
     }
     fx.life=.42
+    fx.radius=radius
     fx.wave.position.copy(point)
     fx.flash.position.copy(point)
     for(let i=0;i<42;i++){
@@ -351,7 +356,8 @@ function effects(scene) {
         if(e.origin)trace(e.origin,e.point,.015,.095,2,e.hit?1.2:0)
         if(!e.hit)burst(e.point,4)
       }
-      if(e.type==='explosion')explode(e.point)
+      if(e.type==='explosion')explode(e.point,e.radius)
+      if(e.type==='bossCast'&&e.cast.id==='salvo')trace(e.cast.origin,e.cast.aim,.034,e.cast.delay,5,.42)
     },
     tick(dt,raid) {
       for(let j=sparks.length-1;j>=0;j--){
@@ -374,7 +380,7 @@ function effects(scene) {
         fx.life-=dt
         const t=Math.max(0,fx.life/.42)
         fx.wave.visible=fx.flash.visible=t>0
-        fx.wave.scale.setScalar(blastRadius*(1-t*t))
+        fx.wave.scale.setScalar(fx.radius*(1-t*t))
         fx.wave.material.opacity=t
         fx.flash.scale.setScalar(2+4*(1-t))
         fx.flash.material.opacity=t*t
@@ -403,7 +409,7 @@ export function createView(raid) {
   let hands=models.get(raid.kit)
   const fx=effects(scene)
   let inspection
-  const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite):drone(scene))
+  const enemies=raid.enemies.map(e=>e.ground?warden(scene,e.elite,e.boss):drone(scene))
   const crates=[]
   let lastShadowX=Infinity,lastShadowZ=Infinity
   const rng=random(7471)

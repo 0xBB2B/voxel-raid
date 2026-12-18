@@ -1,5 +1,5 @@
-import { ammoGrades, carriedAmmo, fillStacks, medkit, sameSupply, stackLimit } from './ammo.js'
-import { armor, armorLevels, byValue, emptyGear, isRelic, items, kits, knife, pistol, sell, warehouseCapacity } from './progress.js'
+import { ammoGrades, fillStacks, medkit, sameSupply, stackLimit } from './ammo.js'
+import { armor, armorLevels, byValue, emptyGear, goldRounds, isRelic, items, kits, knife, pistol, sell, warehouseCapacity } from './progress.js'
 
 export const warehouseColumns=12
 export const weapons=[...kits,knife]
@@ -110,7 +110,7 @@ export function warehouse(p){
   const ids=items.flatMap((_,id)=>p.stash[id]?[id]:[]).sort(byValue)
   for(const id of ids){
     const count=p.stash[id]
-    if(!isRelic(id))total+=count*items[id].price
+    if(!isRelic(id)&&id!==goldRounds)total+=count*items[id].price
     const [w,h]=itemSize({type:'item',id})
     for(let i=0;i<count;i++){
       const entry={type:'item',id,key:'i'+id+'.'+i,count:1}
@@ -191,10 +191,8 @@ export function moveStock(p,from,to){
       if(stored)store(next.reserve,back)
       else setSlot(next,from,back)
     }
-    if(item.type==='ammo'&&stored)next.grade=item.id
   }
   if((stored||to==='depot')&&!canStore(p,next.reserve))return false
-  next.grade=carriedAmmo(next).grade
   Object.assign(p,next)
   return true
 }
@@ -214,7 +212,6 @@ export function fillPockets(p,key){
   if(!moved)return false
   p.pockets=pockets
   p.reserve=reserve
-  if(item.type==='ammo')p.grade=item.id
   return true
 }
 
@@ -224,7 +221,6 @@ export function unpack(p){
   if(!canStore(p,reserve))return false
   p.reserve=reserve
   p.pockets.fill(null)
-  p.grade=0
   return true
 }
 
@@ -281,6 +277,5 @@ export function sellStock(p,key){
   if(inDepot(key))p.reserve.splice(Number(key.slice(1)),1)
   else setSlot(p,key,null)
   p.money+=income
-  p.grade=carriedAmmo(p).grade
   return income
 }

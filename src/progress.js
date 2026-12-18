@@ -1,5 +1,5 @@
 import { clamp, pick } from './util.js'
-import { ammoGrades, carriedAmmo, emptyPockets, fillStacks, readAmmo, remainingPockets, stackLimit } from './ammo.js'
+import { ammoGrades, ammoStack, emptyPockets, fillStacks, readAmmo, stackLimit } from './ammo.js'
 
 export const items = [
   {name:'铜线圈', price:40, tier:0, art:'coil', w:1,h:1},
@@ -16,8 +16,12 @@ export const items = [
   {name:'深潮之泪',price:16800,tier:5,art:'tide',w:1,h:1,category:'海蓝宝石',accent:'#53ddff',story:'从干涸的海沟里寻回的蓝晶。转动银色托架，晶面会映出一层层潮线。'},
   {name:'赤砂之心',price:21800,tier:5,art:'heart',w:1,h:1,category:'心形珠宝',accent:'#ff6185',story:'红砂矿脉深处的双生结晶。两块晶体在高温下相融，留下了一道金色的缝。'},
   {name:'曙光王冠',price:28600,tier:5,art:'crown',w:2,h:1,category:'古代金器',accent:'#ffd569',story:'由八座金色尖塔围成的礼冠。每座塔都镶着一颗祖母绿，指向失落城邦的八座城门。'},
-  {name:'霜谷复苏仪',price:24800,tier:5,art:'pulse',w:1,h:2,category:'救援仪器',accent:'#73efba',story:'霜谷救援队留在雪线上的设备。老式屏幕里，还能看见最后一次搜救留下的绿色波形。'}
+  {name:'霜谷复苏仪',price:24800,tier:5,art:'pulse',w:1,h:2,category:'救援仪器',accent:'#73efba',story:'霜谷救援队留在雪线上的设备。老式屏幕里，还能看见最后一次搜救留下的绿色波形。'},
+  {name:'金弹×120',price:ammoGrades[4].price*ammoStack,tier:4,art:'rounds',w:1,h:1,ammo:4,bossOnly:true},
+  {name:'熔炉金印',price:8200,tier:4,art:'seal',w:2,h:2,bossOnly:true}
 ]
+export const goldRounds=items.findIndex(item=>item.art==='rounds')
+const seal=items.findIndex(item=>item.art==='seal')
 export const isRelic=id=>items[id]?.tier===5
 export const relicIds=items.flatMap((_,id)=>isRelic(id)?[id]:[])
 export const tiers = [
@@ -72,11 +76,12 @@ export function pack(list,capacity,cols=columns){
   return place(0,0)?layout:null
 }
 
-const itemPools=tiers.map((_,t)=>items.flatMap((item,id)=>item.tier===t?[id]:[]))
+const itemPools=tiers.map((_,t)=>items.flatMap((item,id)=>item.tier===t&&!item.bossOnly?[id]:[]))
 // 按红、金、紫、蓝、绿的顺序比较累计概率，余下为白色。
 const easyLoot=[0,.005,.065,.24,.62]
 const hardLoot=[.004,.10,.31,.60,.86]
 export function generateLoot(rng,kind,hard) {
+  if(kind==='boss')return rng()<.5?[seal,9,goldRounds]:[seal,goldRounds]
   const premium=kind==='safe'||kind==='elite'
   const n=kind==='patrol'?1:premium?3:(rng()<(hard?.65:.25)?3:2)
   const [red,gold,purple,blue,green]=hard?hardLoot:easyLoot
@@ -143,7 +148,6 @@ function loadEquipment(p,raw){
   if(!legacy){
     p.pockets=emptyPockets().map((_,i)=>readStack(raw.pockets[i]))
     p.reserve=Array.isArray(raw.reserve)?raw.reserve.slice(0,192).map(readStock).filter(Boolean):[]
-    p.grade=raw.grade
     p.equipped=[0,1,2].includes(raw.equipped)?raw.equipped:-1
     p.sidearm=raw.sidearm===true
     p.blade=raw.blade!==false
@@ -154,7 +158,7 @@ function loadEquipment(p,raw){
     p.sidearm=owned[pistol.id]===true
     for(const id of [0,1,2])if(owned[id]===true&&id!==p.equipped)p.reserve.push({type:'gun',id})
     const ammo=readAmmo(raw.ammunition)
-    p.grade=ammo.grade
+
     p.pockets=emptyPockets()
     const extra=emptyPockets()
     const carry=item=>{
@@ -165,11 +169,19 @@ function loadEquipment(p,raw){
     for(const id of new Set([ammo.grade,4,3,2,1,0]))if(ammo.counts[id])carry({type:'ammo',id,count:ammo.counts[id]})
     p.reserve.push(...extra.filter(Boolean))
   }
-  p.grade=carriedAmmo(p).grade
+
+}
+
+// 满仓时保留完整弹药盒，腾出一格后转成可配装的金弹。
+export function unpackRounds(p){
+  while(p.stash[goldRounds]&&p.reserve.length<warehouseCapacity(p)){
+    p.reserve.push({type:'ammo',id:items[goldRounds].ammo,count:ammoStack})
+    p.stash[goldRounds]--
+  }
 }
 
 export function newProfile() {
-  return {money:2500, xp:0, equipped:0,sidearm:false,blade:true,grade:0, levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
+  return {money:2500, xp:0, equipped:0,sidearm:false,blade:true, levels:[0,0], warehouseLevel:0, stash:items.map(()=>0), stats:{raids:0,wins:0,kills:0,best:0,total:0},
     pockets:[{type:'ammo',id:0,count:90},null,null,null,null],reserve:[],collection:[],gear:{helmet:emptyGear(),vest:emptyGear()},inspected:[],history:[], map:0, sound:true, volume:65, sensitivity:50, quality:'auto', showFps:false, hints:true, smoothMouse:true, steadyCamera:true}
 }
 export function readProfile(data,onRefund){
@@ -200,6 +212,7 @@ export function readProfile(data,onRefund){
     const value=raw[key]?.[i]
     return Number.isSafeInteger(value)?clamp(value,0,key==='levels'?3:1e9):0
   })
+  unpackRounds(fresh)
   fresh.collection=relicIds.filter(id=>fresh.stash[id]||Array.isArray(raw.collection)&&raw.collection.includes(id))
   for(const key of Object.keys(fresh.stats)){
     const value=raw.stats?.[key]
@@ -220,7 +233,7 @@ export function sell(profile,index,amount=Infinity){
   if(amount!==Infinity&&(!Number.isSafeInteger(amount)||amount<1))return 0
   let earned=0
   profile.stash.forEach((count,i)=>{
-    if(i===index||index===-1&&!isRelic(i)) {
+    if(i===index||index===-1&&!isRelic(i)&&i!==goldRounds) {
       if(count&&isRelic(i)&&!profile.collection.includes(i))profile.collection.push(i)
       const n=Math.min(count,amount)
       earned+=items[i].price*n
@@ -232,9 +245,7 @@ export function sell(profile,index,amount=Infinity){
 }
 
 export function syncSupplies(profile,raid){
-  profile.pockets=remainingPockets(raid.startPockets,raid.ammunition,raid.player.meds)
-  profile.grade=raid.ammunition.grade
-  profile.grade=carriedAmmo(profile).grade
+  profile.pockets=raid.pockets.map(s=>s&&{...s})
 }
 
 // 结算结果只提交一次，避免连续点击产生重复入库。
@@ -250,7 +261,6 @@ export function settle(profile,raid) {
   if(win)syncSupplies(profile,raid)
   else{
     profile.pockets=emptyPockets()
-    profile.grade=0
   }
   profile.stats.kills+=raid.kills
   profile.xp+=xp
@@ -259,6 +269,7 @@ export function settle(profile,raid) {
   profile.stats.total+=value
   profile.money+=bonus
   for(const id of recovered)profile.stash[id]++
+  unpackRounds(profile)
   profile.collection=relicIds.filter(id=>collected(profile,id))
   for(const slot of Object.keys(armor)){
     const part=raid.player.gear[slot]

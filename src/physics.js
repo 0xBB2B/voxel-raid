@@ -1,9 +1,8 @@
-import { clamp } from './util.js'
-import { inside } from './maps.js'
+import { clamp, inside } from './util.js'
 import { stairHeight } from './station.js'
 
 export const radius=.34
-export const wardenScale=elite=>elite?.092:.075
+export const wardenScale=(elite,boss)=>boss?.107:elite?.092:.075
 
 export function direction(yaw, pitch) {
   const cp=Math.cos(pitch)
@@ -38,8 +37,8 @@ export function rayBox(o,v,s,pad=0) {
 // 步行哨兵的头部从下颌延伸到头盔顶，按模型尺寸和脚下楼层定位。
 export function enemyHit(o,v,e,limit){
   if(e.ground){
-    const u=wardenScale(e.elite),neck=20.32*u
-    const w=e.elite?1.78:1.48
+    const u=wardenScale(e.elite,e.boss),neck=20.32*u
+    const w=e.boss?2.15:e.elite?1.78:1.48
     const body=rayBox(o,v,{x:e.x,z:e.z,y:e.base,w,d:w,h:neck})
     const head=rayBox(o,v,{x:e.x,z:e.z,y:e.base+neck,w:11.48*u,d:11.48*u,h:9.08*u})
     const t=Math.min(body,head)

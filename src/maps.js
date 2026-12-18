@@ -1,11 +1,12 @@
-import { random, distance, pick } from './util.js'
+import { random, distance, pick, inside } from './util.js'
+import { populate } from './spawns.js'
 import { buildStation, station } from './station.js'
 
 export const maps = [
   {id:0,name:'松岭哨站',difficulty:'简单',hard:false,winter:false,limit:720,stationName:'北岭调度楼',
     desc:'东侧接驳站开局即可撤离。哨兵反应稍慢，物资以白、绿、蓝为主，金色少见。'},
   {id:1,name:'霜谷矿场',difficulty:'困难',hard:true,winter:true,limit:600,stationName:'矿务中心',
-    desc:'先去矿务中心二层拉闸，再从矿道西口撤离。哨兵血量高、反应快，高级物资更多，红色少见。'}
+    desc:'前往矿务中心二层拉闸，再从矿道西口撤离。供电室可能遇到熔炉督军。哨兵反应快，高级物资多。'}
 ]
 const forest = {
   exit:{x:72,z:12,name:'东侧接驳站'},
@@ -52,10 +53,7 @@ const mine = {
   roads:[[0,3,6,102],[0,19,94,5.1],[0,-11,96,5.1],[-36,0,4.8,86],[25,-8,5.2,62],[4,-30,81,5.2],[0,41,72,4.3]]
 }
 
-export function inside(x,z,s,pad=0) {
-  return Math.abs(x-s.x)<s.w*.5+pad && Math.abs(z-s.z)<s.d*.5+pad
-}
-export function makeWorld(id) {
+export function makeWorld(id,seed=Date.now()) {
   const plan = id===1?mine:forest
   const map=maps[id],rng=random(901+id*32)
   const walls=[], buildings=[], trees=[], rocks=[], towers=[], relays=[]
@@ -128,7 +126,6 @@ export function makeWorld(id) {
     }
   }
   const lever=buildStation(wall,caches,drones,map.winter)
-  for(const c of caches)wall(c.x,c.z,1.28,.89,.78,'chest',c.y)
   const noBuild=[...caches,...drones,spawn,lever,...towers,...relays]
   for(let i=0;i<1010;i++){
     const x=Math.floor(rng()*edge*2)-edge,z=Math.floor(rng()*edge*2)-edge
@@ -147,5 +144,8 @@ export function makeWorld(id) {
       trees.push(wall(x,z,w,w,height,'tree'))
     }
   }
-  return {map,walls,buildings,trees,rocks,towers,relays,caches,exits,lever,drones,sectors,spawn,roads,edge}
+  const world={map,walls,buildings,trees,rocks,towers,relays,exits,lever,sectors,spawn,roads,edge}
+  populate(world,seed,caches,drones)
+  for(const c of world.caches)wall(c.x,c.z,1.28,.89,.78,'chest',c.y)
+  return world
 }
