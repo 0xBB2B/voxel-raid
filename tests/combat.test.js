@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, ammoDamage, carriedAmmo, readAmmo } from '../src/ammo.js'
 import { Sounds } from '../src/audio.js'
+import { HUD } from '../src/hud.js'
 import { knife, newProfile, pistol, settle } from '../src/progress.js'
 import { lowHealth, Raid, switchTime } from '../src/raid.js'
 
@@ -213,6 +214,27 @@ test('普通与重装哨兵按头部与身体分别判定，瞄准头盔造成�
       }
     }
   }
+})
+
+test('枪械和短刀命中头部显示黄色，其他部位显示白色，击毁时仍按命中部位着色',()=>{
+  const hud=Object.create(HUD.prototype)
+  hud.raid={elapsed:0}
+  hud.refs={feed:{}}
+  for(const type of ['fire','slash']){
+    for(const kill of [false,true]){
+      for(const headshot of [true,false]){
+        hud.raid.elapsed++
+        hud.refs.feed.textContent=''
+        hud.event({type,hit:{},kill,headshot})
+        assert.equal(hud.hitMark.color,headshot?'#ffdb51':'#fff')
+        assert.equal(hud.hitMark.until,hud.raid.elapsed+.17)
+        assert.equal(!!hud.refs.feed.textContent,kill)
+      }
+    }
+  }
+  const last=hud.hitMark
+  hud.event({type:'fire',hit:null})
+  assert.equal(hud.hitMark,last)
 })
 
 test('头部判定遵守射程和墙体遮挡，最近的命中决定是否爆头',()=>{

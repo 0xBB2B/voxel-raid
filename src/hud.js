@@ -200,7 +200,7 @@ function reticle(g,w,h,u,raid,hitMark,from) {
     }
     if(hitMark.until>raid.elapsed){
       g.rotate(Math.PI/4)
-      g.fillStyle=hitMark.kill?'#ff5744':'#ffdb51'
+      g.fillStyle=hitMark.color
       g.fillRect(-1.5*u,11*u,3*u,10*u)
       g.rotate(-Math.PI/4)
     }
@@ -253,7 +253,7 @@ export class HUD {
   event(e) {
     const r=this.raid
     if((e.type==='fire'||e.type==='slash')&&e.hit) {
-      this.hitMark={until:r.elapsed+.17,kill:e.kill}
+      this.hitMark={until:r.elapsed+.17,color:e.headshot?'#ffdb51':'#fff'}
       if(e.kill)this.message(e.hit.boss?'击毁'+bossName+'，可搜索督军战利箱':'击毁'+(e.hit.elite?'重装':'')+'哨兵  +24 经验')
     }
     if(e.type==='message')this.message(e.message)
