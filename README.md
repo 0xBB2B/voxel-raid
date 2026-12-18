@@ -198,10 +198,11 @@ case "$(uname -m)" in
 esac
 url=https://github.com/0xBB2B/voxel-raid/releases/latest/download
 image="voxel-raid-linux-$arch.tar.gz"
-for file in "$image" compose.yaml SHA256SUMS; do
+for file in "$image" compose.yaml raidtop SHA256SUMS; do
   curl -fSL "$url/$file" -o "$file"
 done
 sha256sum --check --ignore-missing SHA256SUMS
+chmod +x raidtop
 docker load -i "$image"
 mkdir -p -m 700 db log
 docker compose up -d
@@ -221,6 +222,17 @@ raid.example.com {
 - 更新时下载新镜像并校验，用 `docker load -i 文件名` 导入，确认 `compose.yaml` 已挂载 `db` 和 `log` 两个目录，再在原目录执行 `docker compose up -d`。房间和进行中的战斗保存在内存里，重启服务会结束当前房间。
 
 ### 查看联机监控
+
+在服务器的 `compose.yaml` 所在目录运行 `./raidtop`，可全屏查看平均延迟、P99 延迟、当前连接和本次启动以来的累计连接。监控工具使用 Python 3 标准库中的 `curses`，只读 `log` 目录。通过 SSH 查看时可用 `ssh -t 用户@服务器 'cd 游戏目录 && ./raidtop'`。
+
+| 操作 | 效果 |
+| --- | --- |
+| `1`、`2`、`3` | 查看最近 1、5、15 分钟的曲线 |
+| 空格 | 暂停或继续刷新画面，服务器照常记录日志 |
+| `q` | 退出面板 |
+| `./raidtop --once` | 打印最新一条记录后退出 |
+
+面板每秒刷新，横轴使用 UTC 时间。没有心跳回包时，延迟显示为「—」。多秒数据压缩到同一列时取峰值，避免漏掉短时卡顿。日志连续 4 秒没有更新时，面板提示停更。也可从项目根目录运行 `python3 scripts/raidtop.py --log-dir ./log`。
 
 在 `compose.yaml` 所在目录运行以下命令，可以查看最新文件的最后 5 条记录。
 
