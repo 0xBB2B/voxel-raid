@@ -37,8 +37,16 @@ export const kits = [
 ]
 export const knife={id:4,name:'破晓短刀',power:55,range:2.4,cooldown:.52}
 export const canClaimPistol=p=>!p.sidearm
+function expansion(price,materials){
+  const needs=Object.entries(materials).map(([art,count])=>({id:items.findIndex(item=>item.art===art),count}))
+  return {price,needs}
+}
 export const upgrades = [
-  {name:'扩容背包',icon:'pack',stat:'背包格数',values:[12,16,20,24],prices:[2500,6800,12600]}
+  {name:'扩容背包',icon:'pack',values:[12,16,20,24],steps:[
+    expansion(2500,{coil:2,steel:1}),
+    expansion(6800,{steel:2,battery:1,radio:1}),
+    expansion(12600,{radio:2,lens:2,crystal:1})
+  ]}
 ]
 export const worth = list => list.reduce((sum,id)=>sum+items[id].price,0)
 export const byValue = (a,b)=>items[b].tier-items[a].tier||items[b].price-items[a].price
@@ -115,12 +123,32 @@ function loadPart(slot,raw,legacy){
 }
 
 export const profileKey='voxel-raid:profile:1'
-export const warehousePrices=[2000,6000,12000,24000]
+const warehouseSteps=[
+  expansion(2000,{steel:2,oil:1}),
+  expansion(6000,{coil:3,oil:2,battery:1}),
+  expansion(12000,{battery:2,drive:2,chip:1}),
+  expansion(24000,{drive:3,chip:2,bullion:1})
+]
+export const warehousePrices=warehouseSteps.map(step=>step.price)
 export const warehouseCapacity=p=>96+24*p.warehouseLevel
+
+// 仓库和待整理物资共用 stash。商店展示和实际扣款按同一份需求核对。
+export function expansionCost(p,kind){
+  const step=kind==='warehouse'?warehouseSteps[p.warehouseLevel]:upgrades[kind]?.steps[p.levels[kind]]
+  if(!step)return
+  const materials=step.needs.map(({id,count})=>({id,count,owned:p.stash[id]??0}))
+  const ready=p.money>=step.price&&materials.every(m=>m.owned>=m.count)
+  return {price:step.price,materials,ready}
+}
+function payExpansion(p,id){
+  const cost=expansionCost(p,id)
+  if(!cost?.ready)return false
+  p.money-=cost.price
+  for(const m of cost.materials)p.stash[m.id]-=m.count
+  return true
+}
 export function expandWarehouse(p){
-  const price=warehousePrices[p.warehouseLevel]
-  if(!price||p.money<price)return false
-  p.money-=price
+  if(!payExpansion(p,'warehouse'))return false
   p.warehouseLevel++
   return true
 }
@@ -224,9 +252,7 @@ export function readProfile(data,onRefund){
   return fresh
 }
 export function buy(profile,id){
-  const up=upgrades[id], level=profile.levels[id], price=up?.prices[level]
-  if(!price || profile.money<price) return false
-  profile.money-=price
+  if(!Number.isInteger(id)||!payExpansion(profile,id))return false
   profile.levels[id]++
   return true
 }

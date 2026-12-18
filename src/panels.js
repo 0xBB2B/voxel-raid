@@ -5,7 +5,7 @@ import { ammoCount, ammoGrades, ammoLimit, ammoStack, carriedAmmo, carriedMeds, 
 import { maps } from './maps.js'
 import { cargoGrid } from './cargo.js'
 import { cargoNames, lowHealth } from './raid.js'
-import { armor, armorLevels, columns, goldRounds, isRelic, items, protection, relicIds, secureCapacity, tiers, upgrades, worth, kits, canClaimPistol, pistol, knife, warehouseCapacity, warehousePrices } from './progress.js'
+import { armor, armorLevels, columns, expansionCost, goldRounds, isRelic, items, protection, relicIds, secureCapacity, tiers, upgrades, worth, kits, canClaimPistol, pistol, knife, warehouseCapacity, warehousePrices } from './progress.js'
 import { clockText, fmt } from './util.js'
 import { keycap } from './hud.js'
 import { atSlot, inDepot, itemSize, outfit, preferredSlot, priceOf, repairPrice, warehouse, warehouseColumns, weapons } from './warehouse.js'
@@ -167,20 +167,34 @@ function weaponShop(p){
     '进入仓库拖动换装，未带出的枪械保留。')
 }
 
+function materialCard({id,count,owned}){
+  const item=items[id],missing=count-owned
+  return `<div class="material" style="--tier:${tiers[item.tier][1]}">
+    ${itemArt(item.art)}<b>${item.name}</b>
+    <span>${fmt(owned)} / ${count}</span>
+    <strong class="${missing>0?'negative':'positive'}">${missing>0?'缺 '+missing:icon('check')+'齐全'}</strong>
+  </div>`
+}
 function upgradeShop(p){
+  function row(kind,name,symbol,lv,capacity,nextCapacity){
+    const cost=expansionCost(p,kind)
+    const action=kind==='warehouse'?'expand':'buy-'+kind
+    const label=!cost?'已满级':cost.ready?'确认扩容':p.money<cost.price?'行动币不足':'材料不足'
+    return `<section class="upgrade">
+      ${icon(symbol)}<div class="upgrade-title"><b>${name} <small>Lv.${lv+1}</small></b>
+        <p>${capacity} 格${cost?' → <strong>'+nextCapacity+' 格</strong>':''}</p></div>
+      ${cost?cash(cost.price):''}
+      ${btn(action,label,'upgrade-btn'+(cost?.ready?' gold-btn':''),!cost?.ready)}
+      ${cost?'<div class="upgrade-needs">'+cost.materials.map(materialCard).join('')+'</div>':''}
+    </section>`
+  }
   const rows=upgrades.map((u,i)=>{
-    const lv=p.levels[i],price=u.prices[lv]
-    return `<div class="upgrade">${icon(u.icon)}<div>
-      <b>${u.name} <small>Lv.${lv+1}</small></b>
-      <p>${u.stat} ${u.values[lv]}${price?' → '+u.values[lv+1]:''}</p>
-      </div>${btn('buy-'+i,price?cash(price):'已满级','upgrade-btn',!price||price>p.money)}</div>`
+    const lv=p.levels[i]
+    return row(i,u.name,u.icon,lv,u.values[lv],u.values[lv+1])
   })
-  const n=warehouseCapacity(p),price=warehousePrices[p.warehouseLevel]
-  rows.push(`<div class="upgrade">${icon('box')}<div>
-    <b>仓库扩容 <small>Lv.${p.warehouseLevel+1}</small></b>
-    <p>仓库格数 ${n}${price?' → '+(n+24):''}</p></div>
-    ${btn('expand',price?cash(price):'已满级','upgrade-btn',!price||price>p.money)}</div>`)
-  return shopFrame(p,'upgrade',rows.join(''),'永久升级，撤离失败也会保留。','shop-upgrades')
+  const n=warehouseCapacity(p)
+  rows.push(row('warehouse','仓库扩容','box',p.warehouseLevel,n,n+24))
+  return shopFrame(p,'upgrade',rows.join(''),'已有 / 所需 · 扩容会消耗仓库材料，含待整理物资。','shop-upgrades')
 }
 export function armory(p,tab,quantity){
   if(tab==='ammo')return ammoShop(p,quantity)
@@ -343,7 +357,7 @@ export function stash(p,selection){
     </section>
   </div>${stockDetails(p,selection,detail)}`,
     `<button data-action="catalog" class="depot-relics">${icon('gem')}图鉴 ${p.collection.length} / ${relicIds.length}</button>
-     ${price?btn('expand','扩容 24 格 '+cash(price)):'仓库已满级'}
+     ${price?btn('shop-upgrade','仓库扩容 '+icon('next')):'仓库已满级'}
      ${btn('sell-all','出售普通物资 '+cash(total),'',!total)}${btn('armory','补给商店','gold-btn')}`,
     'depot',true,cash(p.money))
 }

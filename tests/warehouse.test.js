@@ -1,11 +1,82 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ammoCount, carriedAmmo, carriedMeds } from '../src/ammo.js'
-import { armor, collected, expandWarehouse, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
+import { armor, buy, collected, expandWarehouse, expansionCost, items, newProfile, readProfile, sell, settle, warehouseCapacity, warehousePrices } from '../src/progress.js'
 import { Raid } from '../src/raid.js'
 import { atSlot, claim, fillPockets, moveStock, purchase, repair, sellStock, unpack, warehouse } from '../src/warehouse.js'
 
 const reload=p=>readProfile(JSON.stringify(p))
+
+function stockMaterials(p,kind){
+  for(const {id,count} of expansionCost(p,kind).materials)p.stash[id]=count
+}
+
+test('七档扩容逐项核对材料和费用，缺任一项不扣款，成功只消耗所需数量',()=>{
+  const steps=[
+    [0,0,2500,{coil:2,steel:1}],
+    [0,1,6800,{steel:2,battery:1,radio:1}],
+    [0,2,12600,{radio:2,lens:2,crystal:1}],
+    ['warehouse',0,2000,{steel:2,oil:1}],
+    ['warehouse',1,6000,{coil:3,oil:2,battery:1}],
+    ['warehouse',2,12000,{battery:2,drive:2,chip:1}],
+    ['warehouse',3,24000,{drive:3,chip:2,bullion:1}]
+  ]
+  for(const [kind,level,price,materials] of steps){
+    const p=newProfile(),depot=kind==='warehouse'
+    if(depot)p.warehouseLevel=level
+    else p.levels[0]=level
+    const expand=()=>depot?expandWarehouse(p):buy(p,0)
+    const cost=()=>expansionCost(p,kind)
+    const reject=()=>{
+      const before=JSON.stringify(p)
+      assert.equal(cost().ready,false)
+      assert.equal(expand(),false)
+      assert.equal(JSON.stringify(p),before)
+    }
+    assert.equal(cost().price,price)
+    assert.deepEqual(Object.fromEntries(cost().materials.map(m=>[items[m.id].art,m.count])),materials)
+    p.money=price-1
+    stockMaterials(p,kind)
+    reject()
+    p.money=price+50
+    for(const {id} of cost().materials){
+      p.stash[id]--
+      reject()
+      p.stash[id]++
+    }
+    for(let i=0;i<=10;i++)p.stash[i]++
+    assert.ok(cost().ready)
+    assert.ok(expand())
+    assert.equal(p.money,50)
+    assert.deepEqual(p.stash.slice(0,11),Array(11).fill(1))
+    assert.equal(p.levels[0],depot?0:level+1)
+    assert.equal(p.warehouseLevel,depot?level+1:0)
+    const saved=reload(p)
+    assert.deepEqual(saved.stash,p.stash)
+    assert.equal(new Raid(saved,9).capacity,depot?12:16+level*4)
+    assert.equal(warehouseCapacity(saved),depot?120+level*24:96)
+    if(!cost()){
+      p.money=100000
+      const before=JSON.stringify(p)
+      assert.equal(expand(),false)
+      assert.equal(JSON.stringify(p),before)
+    }
+  }
+})
+
+test('同一批材料只能交一次，旧存档已扩容的等级无需补交',()=>{
+  const p=reload({levels:[0],warehouseLevel:0,money:10000,stash:[2,2,1]})
+  assert.ok(expansionCost(p,0).ready)
+  assert.ok(expansionCost(p,'warehouse').ready)
+  assert.ok(buy(p,0))
+  assert.equal(expandWarehouse(p),false)
+  assert.equal(p.money,7500)
+  assert.deepEqual(p.stash.slice(0,3),[0,1,1])
+  const old=reload({levels:[3],warehouseLevel:4,money:100})
+  assert.equal(new Raid(old,7).capacity,24)
+  assert.equal(warehouseCapacity(old),192)
+  assert.equal(old.money,100)
+})
 
 test('仓库从 96 格开始升级，逐级扣款，旧档保留背包等级，满级和余额不足时不扣款',()=>{
   const p=reload({levels:[2,0],stash:[8,1],money:0})
@@ -15,6 +86,7 @@ test('仓库从 96 格开始升级，逐级扣款，旧档保留背包等级，�
   assert.equal(p.money,0)
   for(const [i,price] of warehousePrices.entries()){
     p.money=price
+    stockMaterials(p,'warehouse')
     assert.ok(expandWarehouse(p))
     assert.equal(p.money,0)
     assert.equal(warehouseCapacity(reload(p)),96+(i+1)*24)
@@ -173,6 +245,8 @@ test('满仓只允许同类补齐，换装和购买失败时整笔保留',()=>{
   assert.equal(moveStock(p,'primary','depot'),false)
   assert.equal(unpack(p),false)
   assert.equal(JSON.stringify(p),before)
+  stockMaterials(p,'warehouse')
+  assert.ok(warehouse(p).pending.length)
   assert.ok(expandWarehouse(p))
   assert.ok(moveStock(p,'w0','primary'))
   checkGrid(p)
@@ -236,6 +310,7 @@ test('满仓带出物资进入待整理，扩容和单件出售后自动入库�
   assert.equal(state.pending[0].count,10)
   assert.equal(sell(p,0,1),40)
   assert.equal(warehouse(p).pending[0].count,9)
+  stockMaterials(p,'warehouse')
   assert.ok(expandWarehouse(p))
   assert.deepEqual(warehouse(reload(p)).pending,[])
   assert.equal(warehouse(p).used,105)

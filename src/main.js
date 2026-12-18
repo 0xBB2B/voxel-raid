@@ -293,6 +293,7 @@ function game(){
     }
     if(name==='armory'||name.startsWith('shop-')){
       shopTab=name==='armory'?'weapon':name.split('-')[1]
+      if(screen==='stash'&&stack.at(-1)==='armory')return back()
       if(screen!=='armory')return open('armory')
       overlay.querySelector('.panel-body').scrollTop=0
       return renderPanel()
@@ -382,9 +383,11 @@ function game(){
       notify('已出售，获得 '+fmt(income)+' 行动币')
       return syncKit()
     }
-    if(verb==='expand'){
-      if(!expandWarehouse(profile))return notify('行动币不足，无法扩容')
-      notify('仓库已扩容至 '+warehouseCapacity(profile)+' 格')
+    if(verb==='expand'||verb==='buy'){
+      const depot=verb==='expand'
+      if(!(depot?expandWarehouse(profile):buy(profile,i)))return notify('请检查扩容材料和行动币')
+      const capacity=depot?warehouseCapacity(profile):upgrades[i].values[profile.levels[i]]
+      notify((depot?'仓库':'背包')+'已扩容至 '+capacity+' 格')
       return syncKit()
     }
     if(verb==='amount')quantity=i
@@ -411,7 +414,6 @@ function game(){
       profile[key]=!profile[key]
       sounds.enable();sounds.level()
     }
-    if(verb==='buy'&&buy(profile,i))notify(upgrades[i].name+'已升至 Lv.'+(profile.levels[i]+1))
     if(verb==='sell'){
       const earned=sell(profile,key==='all'?-1:i)
       if(earned)notify('已出售物资，获得 '+fmt(earned)+' 行动币')
@@ -428,7 +430,7 @@ function game(){
     }
     if(verb==='layer')raid.mapLayer=i
     if(name==='unpin')raid.waypoint=null
-    if(['quality','toggle','buy'].includes(verb)){
+    if(['quality','toggle'].includes(verb)){
       save()
       if(!raid)showHome()
     }

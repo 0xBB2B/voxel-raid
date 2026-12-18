@@ -267,10 +267,15 @@ test('正交方向和掠过障碍边界的射线距离正确',()=>{
   assert.equal(rayBox({...o,x:.6},v,s),Infinity)
   assert.equal(wallDistance([s],o,{x:0,y:-1,z:0},22),1.2)
 })
-test('仓库升级扣款和存档往返，损坏的存档可恢复默认值',()=>{
+test('背包扩容扣除金币和材料，读档保留容量，损坏的存档可恢复默认值',()=>{
   const p=newProfile()
+  assert.equal(buy(p,0),false)
+  assert.equal(p.money,2500)
+  p.stash[0]=2
+  p.stash[1]=1
   assert.equal(buy(p,0),true)
   assert.equal(p.money,0)
+  assert.equal(p.stash[0]+p.stash[1],0)
   assert.equal(buy(p,0),false)
   assert.equal(new Raid(p).capacity,16)
   assert.deepEqual(readProfile(JSON.stringify(p)),p)
