@@ -2,7 +2,8 @@ import * as T from 'three'
 import { lobbyLight } from './lighting.js'
 import { TeamLink } from './team-client.js'
 import { TeamRaid } from './team-raid.js'
-import { teamProfileKey, loadout } from './protocol.js'
+import { loadout } from './protocol.js'
+import { loadProgress, preferences } from './save.js'
 import { connectPanel, invitePanel, leavePanel, roomPanel, waitingPanel } from './team-ui.js'
 import { createLobby } from './lobby.js'
 import { createView } from './view.js'
@@ -33,12 +34,16 @@ function notify(text) {
   clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>toast.hidden=true,2480)
 }
-let profile,single=null,storage=true,refund=0
-const preferences=p=>Object.fromEntries(['sound','hints','steadyCamera','smoothMouse','showFps','quality','volume','sensitivity'].map(k=>[k,p[k]]))
-try {profile=readProfile(localStorage.getItem(profileKey),amount=>refund=amount)}
-catch {profile=readProfile();storage=false}
-function save(){
-  try{localStorage.setItem(single?teamProfileKey:profileKey,JSON.stringify(profile))}
+let profile,link,storage=true,refund=0,merged=false
+try {
+  const loaded=loadProgress(localStorage,amount=>refund+=amount)
+  profile=loaded.profile
+  merged=loaded.merged
+  if(loaded.migrate||refund)save()
+}catch{profile=readProfile();storage=false}
+function save(sync=true){
+  if(sync)link?.record()
+  try{localStorage.setItem(profileKey,JSON.stringify(profile))}
   catch{
     if(storage)notify('浏览器已限制本地存储，本次进度仅在当前页面有效')
     storage=false
@@ -53,7 +58,7 @@ function game(){
   renderer.shadowMap.type=T.PCFShadowMap
   const lobby=createLobby()
   const light=lobbyLight()
-  const link=new TeamLink(receiveTeam)
+  link=new TeamLink(receiveTeam,profile)
   let raid=null,view=null,hud=null,report=null
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
   let quantity=30
@@ -244,33 +249,20 @@ function game(){
     resize()
     setScreen('play')
   }
-  function enterTeamProfile(){
-    if(single)return
-    single={...profile}
-    let data
-    try{data=localStorage.getItem(teamProfileKey)}catch{}
-    Object.assign(profile,readProfile(data),preferences(single))
-    try{profile.lastRound=JSON.parse(data)?.lastRound}catch{}
-  }
   function leaveTeam(){
     link.leave()
     releaseRaid()
-    if(single){
-      Object.assign(profile,single,preferences(profile))
-      delete profile.lastRound
-      single=null
-      save()
-    }
     setScreen('home')
   }
-  function copyTeamCode(){
-    const field=$('#team-clipboard')
+  function copyTeamCode(share=false){
+    const field=share?$('#team-url'):$('#team-clipboard')
     const value=field?.value||link.code
     const fallback=()=>{
       if(!field)return notify('房间号 '+value+'，请手动转发')
       field.focus()
       field.select()
-      notify(document.execCommand('copy')?'已复制':'请手动复制选中内容')
+      const ok=document.execCommand?.('copy')
+      notify(ok?'已复制':'请手动复制选中内容')
     }
     if(!navigator.clipboard?.writeText)return fallback()
     navigator.clipboard.writeText(value).then(()=>notify('已复制'),fallback)
@@ -280,6 +272,10 @@ function game(){
     const [,verb,id]=name.split('-')
     if(verb==='code'||verb==='direct'){
       link.name=$('#team-name').value
+      if(link.mode==='code'){
+        link.address=$('#team-address').value
+        link.entryCode=$('#team-code').value
+      }
       link.leave()
       link.mode=verb
       return renderPanel()
@@ -290,14 +286,14 @@ function game(){
     }
     if(verb==='create'||verb==='join'){
       const code=$('#team-code')?.value.trim()||''
-      return link.connect($('#team-name')?.value||link.name,verb,code,profile.map)
+      return link.connect($('#team-name')?.value||link.name,verb,code,profile.map,$('#team-address')?.value)
     }
     if(verb==='invite'){
       open('invite')
       return link.handshake('invite')
     }
     if(verb==='confirm')return link.handshake('confirm',$('#team-reply').value)
-    if(verb==='copy')return copyTeamCode()
+    if(verb==='copy'||verb==='share')return copyTeamCode(verb==='share')
     if(verb==='leave')return link.host&&link.team.players.length>1?open('teamExit'):leaveTeam()
     if(verb==='close')return leaveTeam()
     if(verb==='room'){
@@ -320,6 +316,13 @@ function game(){
     }
   }
   function receiveTeam(type,data){
+    if(type==='progress'){
+      const next=readProfile(JSON.stringify(data))
+      for(const key of preferences)next[key]=profile[key]
+      delete profile.lastRound
+      Object.assign(profile,next)
+      return save(false)
+    }
     if(type==='notice')return notify(data)
     if(type==='lost'){
       leaveTeam()
@@ -347,7 +350,6 @@ function game(){
     }
     if(type==='team'){
       if(screen==='coop'||screen==='waiting'){
-        enterTeamProfile()
         releaseRaid()
         toast.hidden=true
         showHome()
@@ -373,14 +375,8 @@ function game(){
     if(!first)r.receive(packet)
     if(r.result){
       if(!report){
-        profile.inspected=[...r.inspected]
-        if(profile.lastRound===r.round){
-          report={...profile.history[0],xp:0,bonus:0}
-        }else{
-          report=settle(profile,r)
-          profile.lastRound=r.round
-          save()
-        }
+        report=link.settlement?.round===r.round?link.settlement.report:settle(profile,r)
+        save(false)
         toast.hidden=true
         sounds.play({type:'result',result:r.result})
         stack=[]
@@ -725,9 +721,16 @@ function game(){
   }
   resize()
   setScreen('home')
-  if(refund){
-    save()
-    notify('升级费用已退回 '+fmt(refund)+' 行动币')
+  function showInvitation(){
+    if(!['home','coop'].includes(screen)||!link.useInvitation())return
+    if(screen==='coop')renderPanel()
+    else open('coop')
+  }
+  showInvitation()
+  window.addEventListener('hashchange',showInvitation)
+  if(merged||refund){
+    const message=merged?'单人和联机进度已合并，原存档已保留':''
+    notify([message,refund?'升级费用已退回 '+fmt(refund)+' 行动币':''].filter(Boolean).join('。'))
   }
   frame(0)
   loading.hidden=true

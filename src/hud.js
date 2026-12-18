@@ -281,7 +281,7 @@ export class HUD {
     }
     const fill=(id,v)=>{el[id].style.width=(100*clamp(v,0,1)).toFixed(1)+'%'}
     if(el.fireteam){
-      const lag=r.link.id===0?'房主':r.link.ping==null?'连接中':r.link.ping+' ms'
+      const lag=r.link.host?'房主':r.link.ping==null?'连接中':r.link.ping+' ms'
       const info=r.teammates.map(a=>[a.health,a.result,a.online]).join('/')+lag
       if(this.teamInfo!==info){
         this.teamInfo=info

@@ -1,5 +1,5 @@
 import { clamp, pick } from './util.js'
-import { ammoGrades, ammoStack, emptyPockets, fillStacks, readAmmo, stackLimit } from './ammo.js'
+import { ammoGrades, ammoStack, emptyPockets, fillStacks, pocketCount, readAmmo, stackLimit } from './ammo.js'
 
 export const items = [
   {name:'铜线圈', price:40, tier:0, art:'coil', w:1,h:1},
@@ -122,7 +122,7 @@ function loadPart(slot,raw,legacy){
   return {level:next,hp:Math.ceil(Math.min(1,hp/oldMax[level])*armor[slot].durability[next])}
 }
 
-export const profileKey='voxel-raid:profile:1'
+export const profileKey='voxel-raid:profile:2'
 const warehouseSteps=[
   expansion(2000,{steel:2,oil:1}),
   expansion(6000,{coil:3,oil:2,battery:1}),
@@ -174,7 +174,9 @@ function loadEquipment(p,raw){
   for(const slot of Object.keys(armor))p.gear[slot]=loadPart(slot,raw.gear?.[slot],legacy)
   if(!legacy){
     p.pockets=emptyPockets().map((_,i)=>readStack(raw.pockets[i]))
-    p.reserve=Array.isArray(raw.reserve)?raw.reserve.slice(0,192).map(readStock).filter(Boolean):[]
+    // 两个满仓合并时，额外的出战装备和口袋物资也需要保存在待整理区。
+    const limit=2*warehouseCapacity({warehouseLevel:warehouseSteps.length})+pocketCount+5
+    p.reserve=Array.isArray(raw.reserve)?raw.reserve.slice(0,limit).map(readStock).filter(Boolean):[]
     p.equipped=[0,1,2].includes(raw.equipped)?raw.equipped:-1
     p.sidearm=raw.sidearm===true
     p.blade=raw.blade!==false
@@ -225,6 +227,7 @@ export function readProfile(data,onRefund){
   if(['auto','high','low'].includes(raw.quality))fresh.quality=raw.quality
   if(Number.isInteger(raw.warehouseLevel))fresh.warehouseLevel=clamp(raw.warehouseLevel,0,warehousePrices.length)
   if(Array.isArray(raw.inspected))fresh.inspected=relicIds.filter(id=>raw.inspected.includes(id))
+  if(typeof raw.lastRound==='string'&&/^[0-9a-f]{32}$/.test(raw.lastRound))fresh.lastRound=raw.lastRound
   // 两项旧档为背包、伤害，三项旧档为背包、护盾、伤害。只保留背包等级，其余按累计花费退款。
   const levels=raw.levels
   if(Array.isArray(levels)&&(levels.length===2||levels.length===3)){
@@ -249,6 +252,7 @@ export function readProfile(data,onRefund){
   }
   if(Array.isArray(raw.history)) fresh.history=raw.history.filter(e=>e && typeof e.win==='boolean' &&
     [0,1].includes(e.map) && [e.duration,e.kills,e.value].every(Number.isSafeInteger)).slice(0,6)
+    .map(({map,win,duration,kills,value,secured})=>({map,win,duration,kills,value,...Number.isSafeInteger(secured)&&{secured}}))
   return fresh
 }
 export function buy(profile,id){
@@ -276,12 +280,18 @@ export function syncSupplies(profile,raid){
 }
 
 // 结算结果只提交一次，避免连续点击产生重复入库。
-export function settle(profile,raid) {
+export function settle(profile,raid,round=raid.round) {
   if(!raid.result||raid.settled)return
   raid.settled=true
   const win=raid.result==='win'
   const recovered=win?raid.secure.concat(raid.bag):raid.secure
   const value=worth(recovered)
+  const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value,secured:worth(raid.secure)}
+  if(round){
+    if(profile.lastRound===round)return {...summary,xp:0,bonus:0}
+    profile.lastRound=round
+    profile.inspected=relicIds.filter(id=>profile.inspected.includes(id)||raid.inspected.has(id))
+  }
   const bonus=win?raid.bounty:0
   const xp=raid.kills*24+raid.searched*15+(win?150:0)
   profile.stats.raids++
@@ -304,7 +314,6 @@ export function settle(profile,raid) {
   }
   profile.sidearm=win&&raid.sidearm
   if(!win)profile.equipped=-1
-  const summary={map:raid.map.id,win,duration:Math.floor(raid.elapsed),kills:raid.kills,value,secured:worth(raid.secure)}
   profile.history.unshift(summary)
   profile.history.length=Math.min(6,profile.history.length)
   return {...summary,xp,bonus}

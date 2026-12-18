@@ -3,38 +3,42 @@ import { readProfile } from './progress.js'
 import { maps } from './maps.js'
 import { acceptInput, Battle, battleAction, snapshot, stopInput } from './team-battle.js'
 
-// 只有房主创建这个对象。房主自己也走相同的输入和结算路径。
+// 公网由服务器推进战局，局域网由创建者的浏览器推进。所有玩家共用输入和结算规则。
 export class TeamHost {
-  constructor(local,name,map){
+  constructor(local,name,map,code=null){
+    this.code=code
+    this.leader=0
     this.members=new Map()
     this.map=maps[map]?.id??0
     this.id=ticket()
     this.active=false
     this.elapsed=0
     this.closed=false
-    this.join(local,{name,protocol,token:ticket()})
+    if(local)this.join(local,{name,protocol,token:ticket()})
   }
   join(link,hello){
-    const reject=message=>link.send('reject',message)
+    const reject=message=>{link.send('reject',message)}
     if(this.closed||hello?.protocol!==protocol)return reject('游戏版本不同，请双方刷新页面')
     if(typeof hello.token!=='string'||!/^[0-9a-f]{32}$/.test(hello.token))return reject('无效邀请')
     const list=[...this.members.values()]
     let m=list.find(p=>p.token===hello.token)
     if(m){
-      if(!m.id||m.online)return reject('此席位已连接')
+      if(!this.code&&!m.id||m.online)return reject('此席位已连接')
       m.link=link
       m.online=true
       m.expiry=null
     }else{
+      if(hello.resume)return reject('原席位已过期，请重新加入')
       if(this.active)return reject('队伍已出发，请等下一局')
       if(list.length>=roomSize)return reject('队伍已满')
       let id=0
       while(this.members.has(id))id++
       const name=callSign(hello.name)||'队员 '+(id+1)
       m={id,name,link,online:true,token:hello.token,ready:false}
+      this.onJoin?.(m,hello)
       this.members.set(id,m)
     }
-    link.send('joined',{id:m.id,room:this.id})
+    link.send('joined',{id:m.id,room:this.id,code:this.code,...this.personal?.(m)})
     this.roster()
     if(m.seat)this.begin(m.seat,this.battle.world())
     else if(m.last){
@@ -48,9 +52,12 @@ export class TeamHost {
       id:m.id,name:m.name,ready:m.ready,online:m.online,kit:m.profile?.equipped??null,
       result:m.seat?.raid.result||null
     }))
-    return {host:0,map:this.map,active:this.active,players}
+    return {host:this.leader,map:this.map,active:this.active,players}
   }
   roster(){
+    if(this.code&&!this.members.get(this.leader)?.online){
+      this.leader=[...this.members.values()].find(m=>m.online)?.id??this.leader
+    }
     const team=this.team()
     for(const m of this.members.values())if(m.online)m.link.send('team',team)
   }
@@ -73,10 +80,10 @@ export class TeamHost {
         m.profile=profile
       }
       m.ready=data.ready
-    }else if(data.type==='map'&&!m.id&&Number.isInteger(data.map)&&maps[data.map]&&this.map!==data.map){
+    }else if(data.type==='map'&&m.id===this.leader&&Number.isInteger(data.map)&&maps[data.map]&&this.map!==data.map){
       this.map=data.map
       for(const p of this.members.values())p.ready=false
-    }else if(data.type==='start'&&!m.id&&canStart(this.team()))return this.startBattle()
+    }else if(data.type==='start'&&m.id===this.leader&&canStart(this.team()))return this.startBattle()
     else return
     this.roster()
   }
@@ -115,6 +122,7 @@ export class TeamHost {
     let changed=false
     for(const s of this.battle.seats){
       const m=s.member
+      if(s.finished&&!s.reported)this.onFinish?.(s,this.round)
       if(m.online&&(!m.link.blocked||s.finished&&!s.reported))m.link.send('frame',snapshot(world,s))
       else s.events.length=0
       if(s.finished&&!s.reported){
@@ -133,7 +141,7 @@ export class TeamHost {
     }else if(changed)this.roster()
   }
   leave(m,link,permanent=false,now=Date.now()){
-    if(!m||m.id===0||m.link!==link||this.members.get(m.id)!==m)return
+    if(!m||!this.code&&m.id===0||m.link!==link||this.members.get(m.id)!==m)return
     m.online=m.ready=false
     if(m.seat)stopInput(m.seat)
     if(!permanent){
@@ -145,12 +153,13 @@ export class TeamHost {
         this.flush()
       }
       this.members.delete(m.id)
+      this.onRemove?.(m)
     }
     this.roster()
   }
   close(){
     this.closed=true
-    for(const m of this.members.values())if(m.id&&m.online)m.link.send('closed','房主已关闭房间')
+    for(const m of this.members.values())if((this.code||m.id)&&m.online)m.link.send('closed',this.code?'联机服务已关闭':'房主已关闭房间')
     this.members.clear()
     this.battle=null
   }

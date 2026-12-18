@@ -1,22 +1,26 @@
-import { callSign, nonce, protocol, reconnectSeconds, ticket } from './protocol.js'
-import { directLink, pipe, rendezvous } from './team-rtc.js'
+import { callSign, protocol, reconnectSeconds, ticket } from './protocol.js'
+import { directLink } from './team-rtc.js'
+import { pipe } from './team-wire.js'
+import { invitationURL, readInvitation, serverAddress, socketAddress } from './team-address.js'
 import { TeamHost } from './team-host.js'
 
 const nameKey='voxel-raid:call-sign'
 const tabKey='voxel-raid:team-tab'
-const errors={
-  'peer-unavailable':'找不到房间，请检查六位房间号',
-  'unavailable-id':'房间号已占用，请重新创建',
-  'network':'房间号服务连接失败，可尝试邀请串直连',
-  'webrtc':'无法直接连到对方，请检查双方网络',
-  'browser-incompatible':'此浏览器不支持直连，请换用新版浏览器'
+const addressKey='voxel-raid:server'
+const accountKey=address=>'voxel-raid:account:'+address
+function identity(address){
+  try{
+    const a=JSON.parse(localStorage.getItem(accountKey(address)))
+    if(typeof a?.secret==='string'&&/^[0-9a-f]{64}$/.test(a.secret)&&Number.isSafeInteger(a.revision))return a
+  }catch{}
+  return {secret:ticket()+ticket(),revision:0}
 }
 export class TeamLink {
-  constructor(receive){
+  constructor(receive,profile){
     this.receive=receive
+    this.profile=profile
     this.name=''
     this.mode='code'
-    this.attempt=0
     this.links=new Set()
     this.code=''
     this.entryCode=''
@@ -24,18 +28,44 @@ export class TeamLink {
     this.answer=''
     this.busy=false
     this.dropped=false
-    this.host=this.team=this.peer=this.guest=null
+    this.host=this.team=this.guest=null
+    this.address=document.querySelector('meta[name="voxel-server"]')?location.origin:''
     try{
       this.name=callSign(localStorage.getItem(nameKey))
+      this.address||=localStorage.getItem(addressKey)||''
       const session=JSON.parse(sessionStorage.getItem(tabKey))
       if(session&&Date.now()-session.at<reconnectSeconds*1000){
-        this.token=session.token
+        this.session=session
         this.entryCode=session.code
+        if(session.code)this.address=session.address
       }
     }catch{/* 存储受限时使用当前页面的临时身份。 */}
-    this.token??=ticket()
+    if(!this.address&&location.hostname==='0xbb.me')this.address='https://voxel-raid-api.0xbb.me'
+    this.token=this.session?.token||ticket()
   }
+  useInvitation(){
+    const invite=readInvitation(location.href)
+    if(!invite||this.room||this.busy)return false
+    this.cancelDirect()
+    this.mode='code'
+    this.address=invite.address
+    this.entryCode=invite.code
+    return true
+  }
+  get inviteURL(){return invitationURL(location.href,this.address,this.code)}
   get me(){return this.team?.players.find(p=>p.id===this.id)}
+  record(){
+    if(this.account&&this.room&&this.me&&!this.team.active&&!this.me.ready)this.send('progress',this.profile)
+  }
+  saved(data){
+    if(!this.account||!Number.isSafeInteger(data?.revision))return
+    if(data.progress){
+      this.receive('progress',data.progress)
+      if(data.report)this.settlement={round:data.round,report:data.report}
+    }
+    this.account.revision=data.revision
+    try{localStorage.setItem(accountKey(this.address),JSON.stringify(this.account))}catch{}
+  }
   send(type,data){
     if(this.host){
       const me=this.host.members.get(0)
@@ -50,13 +80,18 @@ export class TeamLink {
       this.dropped=false
       this.id=data.id
       this.room=data.room
+      if(data.code&&this.account){
+        this.code=data.code
+        this.saved(data)
+        try{localStorage.setItem(addressKey,this.address)}catch{}
+      }
       this.invite=this.answer=''
       this.direct=null
-      if(this.id){
+      if(!this.host&&this.guest){
         const remember=()=>{
           if(this.dropped)return
           this.send('ping',performance.now())
-          try{sessionStorage.setItem(tabKey,JSON.stringify({token:this.token,code:this.code,at:Date.now()}))}catch{}
+          try{sessionStorage.setItem(tabKey,JSON.stringify({token:this.token,code:this.code,address:this.address,at:Date.now()}))}catch{}
         }
         clearInterval(this.timer)
         this.timer=setInterval(remember,3000)
@@ -70,68 +105,59 @@ export class TeamLink {
     }
     if(type==='reject'||type==='closed')return this.fail(String(data))
     if(!this.room)return
+    if(type==='saved')return this.saved(data)
     if(type==='team'){
       if(!Array.isArray(data?.players)||data.players.length>4||!data.players.some(m=>m.id===this.id))return
       this.team=data
     }else if(!['frame','begin'].includes(type))return
     this.receive(type,data)
   }
-  connect(name,mode,code,map){
+  connect(name,mode,code,map,address){
     if(this.busy||this.room&&!this.dropped)return
-    if(typeof RTCPeerConnection!=='function')return this.receive('notice',errors['browser-incompatible'])
     this.name=callSign(name)
     if(!this.name)return this.receive('notice','请输入行动代号，可用中文、字母或数字')
     try{localStorage.setItem(nameKey,this.name)}catch{}
     if(this.mode==='direct'){
+      if(typeof RTCPeerConnection!=='function')return this.receive('notice','此浏览器不支持局域网直连')
       this.code=''
       if(mode==='create')return this.openHost(map)
       return this.handshake('answer',code)
     }
-    if(mode==='join'&&!/^\d{6}$/.test(code))return this.receive('notice','请输入六位房间号')
+    const secure=location.protocol==='https:'
+    const url=serverAddress(address,secure)
+    if(!url)return this.receive('notice',secure?'请填写有效的 HTTPS 公网服务器地址':'请填写正确的服务器地址')
+    const create=mode==='create'
+    if(!create&&!/^\d{6}$/.test(code))return this.receive('notice','请输入六位房间号')
+    this.address=url
+    this.account=identity(url)
     this.entryCode=code
-    this.code=mode==='create'?String(100000+nonce()%900000):code
+    this.code=create?'':code
+    if(create||this.session?.address!==url||this.session?.code!==code)this.token=ticket()
     this.busy=true
     this.receive('connecting')
-    this.signal(mode==='create',map)
+    this.connectServer(create,map)
   }
-  async signal(host,map){
-    const attempt=++this.attempt
-    const current=()=>this.attempt===attempt
-    const error=type=>{
-      if(!current())return
-      if(this.room&&!this.dropped){
-        if(host&&!this.peer?.open)this.receive('notice','房间号暂时离线，已加入的队友可以继续行动')
-        return
-      }
-      if(this.dropped&&Date.now()<this.retryUntil)return this.retry()
-      this.fail(errors[type]||'房间号服务暂不可用，可以改用邀请串直连')
-    }
-    clearTimeout(this.timeout)
-    this.timeout=setTimeout(()=>error('network'),this.dropped?7500:15000)
-    try{
-      const peer=await rendezvous(this.code,host,{
-        connected:()=>!!this.guest,
-        ready:()=>{
-          if(!current())return
-          clearTimeout(this.timeout)
-          if(!this.host)this.openHost(map)
-        },
-        open:(channel,close)=>{
-          if(!current())return close()
-          this.attach(channel,close,host)
-        },
-        disconnected:p=>{
-          if(!current()||!this.room||this.dropped)return
-          clearTimeout(this.signalRetry)
-          this.signalRetry=setTimeout(()=>{
-            if(current()&&p.disconnected&&!p.destroyed)p.reconnect()
-          },2300)
-        },
-        error
+  connectServer(create=false,map=0){
+    let socket
+    try{socket=new WebSocket(socketAddress(this.address))}
+    catch{return this.fail('无法打开连接，请检查服务器地址')}
+    const link=pipe(socket,()=>socket.close(),(type,data)=>{
+      if(this.guest===link)this.accept(type,data)
+    },()=>{
+      if(this.guest!==link)return
+      this.guest=null
+      clearTimeout(this.timeout)
+      if(this.room)this.drop()
+      else this.fail('无法连接，请检查地址、服务是否启动以及网络')
+    },false)
+    this.guest=link
+    socket.addEventListener('open',()=>{
+      if(this.guest===link)link.send('hello',{
+        create,map,protocol,name:this.name,code:this.code,token:this.token,resume:this.dropped,
+        secret:this.account.secret,revision:this.account.revision,progress:this.profile
       })
-      if(current())this.peer=peer
-      else peer.destroy()
-    }catch{error('network')}
+    })
+    this.timeout=setTimeout(()=>link.close(),this.dropped?6500:12000)
   }
   openHost(map){
     const local={send:(type,data)=>this.accept(type,structuredClone(data))}
@@ -195,11 +221,9 @@ export class TeamLink {
         if(type!=='hello')return link.close()
         member=this.host?.join(link,data)
         if(!member)return setTimeout(()=>link.close(),200)
-        if(!this.code){
-          this.direct=null
-          this.invite=''
-          this.receive('connected')
-        }
+        this.direct=null
+        this.invite=''
+        this.receive('connected')
       }else this.host?.receive(member,link,type,data)
     },()=>{
       clearTimeout(timeout)
@@ -221,21 +245,10 @@ export class TeamLink {
   drop(){
     if(!this.dropped){
       this.dropped=true
-      this.retryUntil=Date.now()+reconnectSeconds*1000
       this.receive('drop')
       this.dropTimer=setTimeout(()=>{if(this.dropped)this.fail('重连超时，已离开小队')},reconnectSeconds*1000)
     }
-    if(this.code)this.retry()
-  }
-  retry(){
-    this.attempt++
-    clearTimeout(this.timeout)
-    const guest=this.guest
-    this.guest=null
-    guest?.close()
-    this.peer?.destroy()
-    this.peer=null
-    this.timeout=setTimeout(()=>this.signal(false),1500)
+    if(this.code)this.timeout=setTimeout(()=>this.connectServer(),1500)
   }
   fail(message){
     const connected=!!this.room
@@ -243,17 +256,16 @@ export class TeamLink {
     this.receive(connected?'lost':'failed',message)
   }
   leave(){
-    this.attempt++
     clearTimeout(this.timeout)
     clearTimeout(this.dropTimer)
-    clearTimeout(this.signalRetry)
     clearInterval(this.timer)
     this.host?.close()
-    this.guest?.send('leave',{})
+    const guest=this.guest
     this.guest=this.host=this.team=this.room=null
+    this.account=this.settlement=null
+    guest?.send('leave',{})
+    guest?.close()
     for(const link of this.links)link.close()
-    this.peer?.destroy()
-    this.peer=null
     this.cancelDirect()
     this.busy=this.dropped=false
     this.code=''

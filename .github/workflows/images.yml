@@ -1,0 +1,81 @@
+name: 发布联机服务器镜像
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: voxel-raid-images
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: ghcr.io/0xbb2b/voxel-raid
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: 构建可离线导入的两种镜像
+        run: |
+          set -euo pipefail
+          docker compose config -q
+          docker buildx create --driver docker-container --use --bootstrap
+          mkdir "$RUNNER_TEMP/dist"
+          cp compose.yaml "$RUNNER_TEMP/dist/"
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --provenance=false \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$IMAGE:latest" --output "type=docker,dest=$RUNNER_TEMP/raid.tar" .
+            gzip -1c "$RUNNER_TEMP/raid.tar" > "$RUNNER_TEMP/dist/voxel-raid-linux-$arch.tar.gz"
+          done
+          cd "$RUNNER_TEMP/dist"
+          sha256sum compose.yaml *.tar.gz > SHA256SUMS
+      - name: 导入并验证服务和数据库
+        run: |
+          set -euo pipefail
+          docker load -i "$RUNNER_TEMP/dist/voxel-raid-linux-amd64.tar.gz"
+          docker run --name raid-test --init --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -p 127.0.0.1:2567:2567 -v raid-data:/game/db -d "$IMAGE:latest"
+          trap 'docker logs raid-test && docker stop raid-test' EXIT
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:2567/health | grep -F '"ok":true'
+          docker exec raid-test test -s /game/db/voxel-raid.sqlite
+      - name: 公开发布镜像文件和校验值
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="server-$GITHUB_SHA"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$RUNNER_TEMP/dist/"* --clobber
+          else
+            gh release create "$tag" "$RUNNER_TEMP/dist/"* --target "$GITHUB_SHA" --latest \
+              --title "方块突围 · 联机服务 ${GITHUB_SHA:0:8}" \
+              --notes '选择 Linux AMD64 或 ARM64 镜像，用 docker load 导入。安装说明和数据目录见 README。'
+          fi
+      - name: 推送多架构镜像到 GitHub 容器仓库
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:latest" --tag "$IMAGE:sha-$GITHUB_SHA" .

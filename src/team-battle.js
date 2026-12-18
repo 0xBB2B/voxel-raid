@@ -17,7 +17,7 @@ function validTarget(t){
   return !t.grip||[t.grip.x,t.grip.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1)
 }
 
-// 合并两次模拟之间到达的输入，保留短按。位置、伤害、背包内容均由房主计算。
+// 合并两次模拟之间到达的输入，保留短按。位置、伤害、背包内容均由战局统一计算。
 export function acceptInput(s,data){
   if(s.raid.result||!data||!Number.isSafeInteger(data.seq)||data.seq<=s.seq||
     !Number.isFinite(data.yaw)||!Number.isFinite(data.pitch))return

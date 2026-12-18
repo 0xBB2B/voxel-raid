@@ -152,7 +152,7 @@ export function accepts(p,item,key){
   if(pocket(key))return item.type==='ammo'||item.type==='med'
   return Object.hasOwn(outfit,key)&&preferredSlot(p,item)===key
 }
-function store(list,item){
+export function storeStock(list,item){
   if(stackLimit(item.type)===1)return list.push(item)
   let left=fillStacks(list,item)
   while(left){
@@ -165,7 +165,7 @@ function overflow(p){
   return warehouse(p).pending.reduce((n,s)=>n+s.size*(s.type==='item'?s.count:1),0)
 }
 function canStore(p,reserve){
-  if(reserve.length>warehouseCapacity(p))return false
+  if(reserve.length>Math.max(warehouseCapacity(p),p.reserve.length))return false
   const after=overflow({...p,reserve})
   return !after||after<=overflow(p)
 }
@@ -178,7 +178,7 @@ export function moveStock(p,from,to){
   const old=atSlot(p,to)
   if(stored)next.reserve.splice(Number(from.slice(1)),1)
   else setSlot(next,from,null)
-  if(to==='depot')store(next.reserve,item)
+  if(to==='depot')storeStock(next.reserve,item)
   else{
     let back=old,insert=item
     if(sameSupply(old,item)&&old.count<stackLimit(item.type)){
@@ -188,7 +188,7 @@ export function moveStock(p,from,to){
     }
     setSlot(next,to,insert)
     if(back){
-      if(stored)store(next.reserve,back)
+      if(stored)storeStock(next.reserve,back)
       else setSlot(next,from,back)
     }
   }
@@ -217,7 +217,7 @@ export function fillPockets(p,key){
 
 export function unpack(p){
   const reserve=p.reserve.map(s=>({...s}))
-  for(const item of p.pockets)if(item)store(reserve,item)
+  for(const item of p.pockets)if(item)storeStock(reserve,item)
   if(!canStore(p,reserve))return false
   p.reserve=reserve
   p.pockets.fill(null)
@@ -237,7 +237,7 @@ export function purchase(p,type,id,amount=1){
   const cost=priceOf(item)
   if(p.money<cost)return false
   const reserve=p.reserve.map(s=>({...s}))
-  store(reserve,item)
+  storeStock(reserve,item)
   if(!canStore(p,reserve))return false
   p.reserve=reserve
   p.money-=cost

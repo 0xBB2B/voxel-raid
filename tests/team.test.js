@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newProfile, profileKey, settle } from '../src/progress.js'
+import { newProfile, settle } from '../src/progress.js'
 import { floorHeight } from '../src/station.js'
 import { TeamHost } from '../src/team-host.js'
 import { TeamRaid } from '../src/team-raid.js'
 import { Battle, acceptInput, battleAction, snapshot } from '../src/team-battle.js'
-import { callSign, canStart, loadout, protocol, teamProfileKey, tickDuration, ticket } from '../src/protocol.js'
+import { callSign, canStart, loadout, protocol, tickDuration, ticket } from '../src/protocol.js'
 import { decodeInvite, encodeInvite } from '../src/team-rtc.js'
 import { cargoGrid } from '../src/cargo.js'
 
@@ -44,7 +44,6 @@ test('房主控制地图和出发，最多四人，换图重新准备，不传�
   profile.stash[10]=2
   const equipment=loadout(profile)
   assert.ok(!('money' in equipment)&&!('stash' in equipment)&&!('reserve' in equipment))
-  assert.notEqual(profileKey,teamProfileKey)
   command(host,a,{type:'ready',ready:true,equipment})
   command(host,a,{type:'start'})
   assert.equal(host.active,false)

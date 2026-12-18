@@ -84,7 +84,7 @@ export class TeamRaid extends Raid {
     this.extracting=this.extract?this.world.exits[0]:null
     const p=this.player,{x,y,z,yaw,pitch}=p
     Object.assign(p,player)
-    // 房主确认的坐标为起点，只重放尚未确认的移动输入。视角始终由当前鼠标控制。
+    // 战局确认的坐标为起点，只重放尚未确认的移动输入。视角始终由当前鼠标控制。
     if(!first&&!this.result){
       this.inputs=this.inputs.filter(move=>move.seq>ack)
       for(const move of this.inputs)this.predict(move)

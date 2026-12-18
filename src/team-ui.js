@@ -19,12 +19,13 @@ export function connectPanel(link){
   return panel('好友组队','squad',`
     <div class="team-intro">${landscape(false,'team-art')}<strong>合作突围</strong><span>2–4 人　·　友军免伤</span></div>
     <div class="team-form">
-      <nav class="team-modes"><button data-action="team-code" aria-pressed="${code}">六位房间号</button>
-        <button data-action="team-direct" aria-pressed="${!code}">邀请串直连</button></nav>
+      <nav class="team-modes"><button data-action="team-code" aria-pressed="${code}">公网联机</button>
+        <button data-action="team-direct" aria-pressed="${!code}">局域网联机</button></nav>
+      ${code?`<label>服务器地址<input id="team-address" type="url" spellcheck="false" autocomplete="off" maxlength="512" placeholder="https://你的服务器域名" value="${escape(link.address)}"></label>`:''}
       <label>行动代号<input id="team-name" maxlength="12" placeholder="给自己取个名字" value="${escape(link.name)}" autocomplete="off" spellcheck="false"></label>
       ${code?`<div class="team-join"><input id="team-code" inputmode="numeric" maxlength="6" aria-label="六位房间号" placeholder="六位房间号" value="${escape(link.entryCode)}" autocomplete="off">
         ${btn('team-join','加入队伍','',busy)}</div>`:answerFields(link)}
-      <p>${code?'房间号借助公共服务配对，游戏由房主浏览器运行。':'无需外网。请连接同一局域网，每位队友使用一份新邀请。'}联机仓库单独保存。</p>
+      <p>${code?'进度会同步到填写的服务器，请只加入信任的服务器。':'无需外网。请连接同一局域网，每位队友使用一份新邀请。'}与单人共用进度，阵亡也会损失装备。</p>
     </div>`,
     btn('back','返回')+(!link.answer?btn('team-create',busy?'连接中…':'创建房间','gold-btn',busy):''),'connect-panel')
 }
@@ -59,14 +60,14 @@ export function roomPanel(link,profile){
   const host=team.host===me.id
   const ok=canStart(team)
   const locked=me.ready||team.active||!me.online
-  const buttons=btn('team-leave',host?'关闭房间':'离开队伍')+btn('team-ready',me.ready?'取消准备':'准备',me.ready?'':'gold-btn',team.active)+
+  const buttons=btn('team-leave',link.host?'关闭房间':'离开队伍')+btn('team-ready',me.ready?'取消准备':'准备',me.ready?'':'gold-btn',team.active)+
     (host?btn('team-start','全队出发',ok?'gold-btn':'',!ok):'')
   const status=team.active?'等待队友结束行动':team.players.length<2?'邀请至少一名好友加入':ok?host?'全员已准备，可以出发':'全员已准备，等待房主出发':'全员准备后由房主出发'
   return panel('小队集结','squad',`
     <div class="team-layout">
       <section class="party">
         <div class="room-code">${link.code?`<span>房间号</span><b>${escape(link.code)}</b>${btn('team-copy','复制')}`:
-          '<span>局域网直连</span>'+(host?btn('team-invite',link.busy?'正在生成…':'邀请队友','',link.busy||team.players.filter(p=>p.online).length>=roomSize):'<b>已连接</b>')}</div>
+          '<span>局域网联机</span>'+(host?btn('team-invite',link.busy?'正在生成…':'邀请队友','',link.busy||team.players.filter(p=>p.online).length>=roomSize):'<b>已连接</b>')}</div>
         ${Array.from({length:roomSize},(_,i)=>slot(team,me,i)).join('')}
       </section>
       <section class="team-maps"><h3>行动地点<small>${host?'换图需重新准备':'房主选图'}</small></h3>
@@ -76,9 +77,11 @@ export function roomPanel(link,profile){
         <p>${maps[team.map].hard?'一人拉闸，全队通电。':'撤离点已开放。'}物资共同搜索，每人独立撤离。</p>
       </section>
     </div>
-    <p class="host-note">房主请保持游戏在前台。房主离开会结束本局。</p>
-    <div class="team-stock"><b>联机存档</b><span class="cash">${coin}${fmt(profile.money)}</span>
-      <button class="btn team-gallery" data-action="catalog" title="查看联机藏品" aria-label="查看联机藏品">${icon('gem')}</button>
+    ${link.code?`<div class="public-invite"><label>邀请链接<input id="team-url" value="${escape(link.inviteURL)}" readonly></label>${btn('team-share','复制邀请链接','invite-btn')}</div>
+      <p class="host-note">公网联机 · 服务器运行对局，房主离开后由在线队友接任。</p>`:
+      '<p class="host-note">房主请保持游戏在前台。房主离开会结束本局。</p>'}
+    <div class="team-stock"><b>共享进度</b><span class="cash">${coin}${fmt(profile.money)}</span>
+      <button class="btn team-gallery" data-action="catalog" title="查看藏品" aria-label="查看藏品">${icon('gem')}</button>
       ${btn('stash',icon('box')+'仓库配装','',locked)}${btn('armory',icon('vest')+'补给商店','',locked)}
     </div>`,
     `<p>${status}</p>`+buttons,'team-panel',false,`<span class="positive">${team.players.length} / ${roomSize} 人</span>`)
@@ -87,6 +90,6 @@ export function roomPanel(link,profile){
 export function waitingPanel(link){
   const manual=!link.code
   return panel('连接中断','squad',`<div class="team-form">
-    <p>${manual?'请让房主重新生成邀请串。':'正在自动重连。'}房主在线时席位会保留 60 秒，行动继续。</p>
+    <p>${manual?'请让房主重新生成邀请串。':'正在自动重连。'}席位保留 60 秒，行动继续。</p>
     ${manual?answerFields(link):''}</div>`,btn('team-leave','退出重连'),'compact',false)
 }

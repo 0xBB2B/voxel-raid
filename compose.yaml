@@ -1,0 +1,22 @@
+services:
+  voxel-raid:
+    image: ghcr.io/0xbb2b/voxel-raid:latest
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:2567:2567"
+    volumes:
+      - ./db:/game/db
+    environment:
+      DATABASE_PATH: /game/db/voxel-raid.sqlite
+      MAX_ROOMS: "32"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

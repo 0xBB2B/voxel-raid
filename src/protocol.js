@@ -1,5 +1,5 @@
 // 修改不兼容的消息格式时同步更新版本，旧网页会收到刷新提示。
-export const protocol=1
+export const protocol=2
 export const roomSize=4
 export const reconnectSeconds=60
 export const tickDuration=1/60
@@ -16,7 +16,6 @@ export function canStart(team){
 
 export const nonce=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 export const ticket=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
-export const teamProfileKey='voxel-raid:cooperative:1'
 export function loadout(p){
   const {equipped,sidearm,blade,pockets,gear,levels,inspected}=p
   return {equipped,sidearm,blade,pockets,gear,levels,inspected}
