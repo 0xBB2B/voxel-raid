@@ -93,6 +93,7 @@ test('任意余额可免费领手枪，独立配发 96 发白弹，死亡后可�
 
 test('手枪与主武器同时装备，保留所选主武器和随身主弹，撤离后下局配齐手枪弹',()=>{
   const p=newProfile()
+  p.money=6720
   assert.ok(buyAmmo(p,4,210))
   assert.ok(equip(p,pistol.id))
   assert.equal(p.equipped,0)
@@ -121,6 +122,7 @@ test('手枪与主武器同时装备，保留所选主武器和随身主弹，�
 
 test('手枪每匣 16 发，打完六匣后换枪和换弹都不能补充，主武器金弹保持不变',()=>{
   const p=newProfile()
+  p.money=6720
   assert.ok(buyAmmo(p,4,210))
   const r=new Raid(p,105)
   r.enemies=[]

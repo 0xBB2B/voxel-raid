@@ -379,17 +379,31 @@ function ammoSummary(r){
   </section>`
 }
 
-export function inventoryPanel(r,loot){
-  const c=r.opened
+function carriedGear(r){
+  const carried=[r.primary,r.sidearm?pistol:null,r.blade?knife:null]
+  const slots=carried.map((weapon,i)=>{
+    const label=['主武器','副武器','近战武器'][i]
+    return `<div class="raid-weapon${r.slot===i+1?' current':''}">
+      <span>${i+1}　${label}</span>
+      ${weapon?weaponArt(weapon):'<em>—</em>'}
+      <b>${weapon?.name||'未装备'}</b>
+    </div>`
+  }).join('')
   const gear=Object.entries(r.player.gear).map(([slot,part])=>
     `<div style="--tier:${tiers[part.level-1]?.[1]||'#96aab7'}">${gearArt(slot,part.level)}<span>${armor[slot].name}<b>${gearStatus(slot,part)}</b></span></div>`).join('')
-  const left=loot?container(r,'loot','take',cargoNames[c.kind],'box',
-    r.searchDuration?'逐件搜索':c.items.length?c.items.length+' 件':'已取完'):`<section class="cargo supplies">
+  return `<section class="cargo supplies">
     <h3><span>${icon('vest')}随身装备</span><small>医疗包 × ${r.player.meds}</small></h3>
+    <div class="raid-weapons">${slots}</div>
     <div class="gear-status">${gear}</div>
     <div class="raid-pockets">${pocketRow(r.pockets,null,'raid')}</div>${ammoSummary(r)}
     <div class="side-ammo">手枪 · 独立白弹 <b>${r.sidearm?r.pistolRounds+' / '+pistol.rounds:'切换时免费领取'}</b></div>
   </section>`
+}
+
+export function inventoryPanel(r,loot){
+  const c=r.opened
+  const left=loot?container(r,'loot','take',cargoNames[c.kind],'box',
+    r.searchDuration?'逐件搜索':c.items.length?c.items.length+' 件':'已取完'):carriedGear(r)
   const searching=!!r.searchDuration
   const label=searching?'拾取已发现':c?.items.length?'全部拾取':'完成搜索'
   const bag=container(r,'bag',loot?'swap':'store','行动背包','pack',r.used+' / '+r.capacity)

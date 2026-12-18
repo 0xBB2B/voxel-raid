@@ -4,10 +4,10 @@ export const ammoLimit=pocketCount*ammoStack
 export const medkit={price:200,stack:6,heal:55}
 export const ammoGrades=[
   {name:'白弹',color:'#e0e9ef',price:0},
-  {name:'绿弹',color:'#60e2a2',price:1},
-  {name:'蓝弹',color:'#66bbff',price:2},
-  {name:'紫弹',color:'#cd8bff',price:4},
-  {name:'金弹',color:'#ffcb43',price:8}
+  {name:'绿弹',color:'#60e2a2',price:4},
+  {name:'蓝弹',color:'#66bbff',price:8},
+  {name:'紫弹',color:'#cd8bff',price:16},
+  {name:'金弹',color:'#ffcb43',price:32}
 ]
 
 // 每级数量都包含已装入弹匣的部分。换弹不改变总量，发射才扣除。

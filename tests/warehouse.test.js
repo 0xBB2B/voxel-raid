@@ -181,7 +181,7 @@ test('满仓只允许同类补齐，换装和购买失败时整笔保留',()=>{
 test('仓库出售枪械、防具、弹药、药包和藏品，免费物品无法换钱，装备栏也可直接出售',()=>{
   const p=newProfile()
   p.money=100000
-  for(const [type,id,n,price] of [['gun',1,1,1650],['med',0,6,1200],['ammo',4,120,960],['gear','vest',5,7800]]){
+  for(const [type,id,n,price] of [['gun',1,1,1650],['med',0,6,1200],['ammo',4,120,3840],['gear','vest',5,7800]]){
     assert.ok(purchase(p,type,id,n))
     assert.equal(sellStock(p,'w0'),price)
     assert.equal(sellStock(p,'w0'),null)

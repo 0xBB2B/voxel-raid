@@ -16,12 +16,14 @@ test('白弹免费，付费弹单价逐级翻倍，五个等级各占一格，�
   const p=emptyStock()
   assert.deepEqual(ammoGrades.map(g=>g.name),['白弹','绿弹','蓝弹','紫弹','金弹'])
   assert.equal(ammoLimit,600)
-  for(const [i,price] of [0,1,2,4,8].entries()){
+  p.money=3600
+  for(const [i,price] of [0,4,8,16,32].entries()){
     const balance=p.money
     assert.ok(buyAmmo(p,i,60))
     assert.equal(p.money,balance-60*price)
     assert.equal(carriedAmmo(p).grade,0)
   }
+  assert.equal(p.money,0)
   assert.equal(ammoCount(carriedAmmo(p)),300)
   assert.ok(purchase(p,'ammo',0,1200))
   assert.equal(p.reserve.length,10)
@@ -33,7 +35,7 @@ test('白弹免费，付费弹单价逐级翻倍，五个等级各占一格，�
 
 test('零余额可领白弹，越限、余额不足和异常数量不改变存档',()=>{
   const p=emptyStock()
-  p.money=8
+  p.money=32
   assert.ok(buyAmmo(p,4,1))
   assert.ok(buyAmmo(p,0,298))
   assert.equal(p.money,0)
@@ -42,12 +44,12 @@ test('零余额可领白弹，越限、余额不足和异常数量不改变存�
     assert.equal(purchase(p,'ammo',grade,n),false)
   }
   assert.equal(JSON.stringify(p),before)
-  assert.equal(sellStock(p,'p0'),8)
-  assert.equal(p.money,8)
+  assert.equal(sellStock(p,'p0'),32)
+  assert.equal(p.money,32)
   assert.equal(carriedAmmo(p).grade,0)
   assert.equal(sellStock(p,'p0'),null)
   assert.ok(buyAmmo(p,0,2))
-  assert.equal(p.money,8)
+  assert.equal(p.money,32)
 })
 
 test('新档和旧档起始 90 发白弹，用尽重读仍为零，异常存档不能超限',()=>{
@@ -154,9 +156,9 @@ test('成功撤离保留余弹，失败时弹匣和备用弹全部掉落，读�
     const restored=readProfile(JSON.stringify(p))
     if(result==='win'){
       assert.deepEqual(carriedAmmo(restored),{grade:4,counts:[0,0,0,0,29]})
-      assert.equal(sellStock(restored,'p0'),29*8)
+      assert.equal(sellStock(restored,'p0'),29*32)
     }else assert.equal(ammoCount(carriedAmmo(restored)),0)
     assert.equal(sellStock(restored,'p0'),null)
-    assert.equal(restored.money,result==='win'?2500-8:2500-30*8)
+    assert.equal(restored.money,result==='win'?2500-32:2500-30*32)
   }
 })

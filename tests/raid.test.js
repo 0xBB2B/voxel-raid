@@ -621,14 +621,14 @@ test('大楼东西两道楼梯都能步行往返二层供电室',()=>{
 for(const m of maps){
   test(m.name+'实走搜箱、遇敌、'+(m.hard?'上楼拉闸':'直接前往撤离点')+'、撤离及读档',()=>{
     const p={...newProfile(),map:m.id}
-    p.money=m.hard?11000:6000
+    p.money=m.hard?16000:8500
     const level=m.hard?4:3,grade=m.hard?4:3
     assert.ok(buyArmor(p,'helmet',level))
     assert.ok(buyArmor(p,'vest',level))
     for(let i=0;i<(m.hard?5:3);i++)assert.ok(buyMedkit(p))
     assert.ok(buyAmmo(p,grade,210))
     assert.ok(moveStock(p,'p0','p4'))
-    assert.equal(p.money,m.hard?620:360)
+    assert.equal(p.money,m.hard?580:340)
     const r=new Raid(p,3734)
     tick(r,.85,{forward:1})
     r.startAction('interact')
