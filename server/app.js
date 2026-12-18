@@ -6,8 +6,9 @@ import { TeamHost } from '../src/team-host.js'
 import { pipe } from '../src/team-wire.js'
 import { loadout, protocol, roomSize, tickDuration } from '../src/protocol.js'
 import { playerId, playerStore } from './store.js'
+import { connectionMetrics, monitorLog } from './monitor.js'
 
-export function gameServer({database=':memory:',maxRooms=32}={}){
+export function gameServer({database=':memory:',maxRooms=32,logDir}={}){
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1000)throw new Error('MAX_ROOMS 应在 1 至 1000 之间')
   const rooms=new Map(),players=new Map()
   const index=readFileSync(new URL('../index.html',import.meta.url),'utf8')
@@ -39,11 +40,12 @@ export function gameServer({database=':memory:',maxRooms=32}={}){
     return room
   }
   const sockets=new WebSocketServer({server:http,path:'/ws',maxPayload:65536,perMessageDeflate:false})
+  const metrics=connectionMetrics()
+  const log=logDir?monitorLog(logDir):null
   sockets.on('connection',socket=>{
     if(sockets.clients.size>roomSize*maxRooms+8)return socket.close(1013)
     let room,member
-    socket.alive=true
-    socket.on('pong',()=>{socket.alive=true})
+    metrics.track(socket)
     const timer=setTimeout(()=>socket.close(1008),8000)
     const reject=message=>{
       link.send('reject',message)
@@ -88,11 +90,9 @@ export function gameServer({database=':memory:',maxRooms=32}={}){
     },true,65536)
   })
   const check=setInterval(()=>{
-    for(const socket of sockets.clients){
-      if(!socket.alive)socket.terminate()
-      else{socket.alive=false;socket.ping()}
-    }
-  },12000)
+    const record=metrics.collect()
+    log?.write(record)
+  },1000)
   let previous=performance.now()
   const clock=setInterval(()=>{
     const now=performance.now()
@@ -121,6 +121,7 @@ export function gameServer({database=':memory:',maxRooms=32}={}){
       await new Promise(resolve=>http.close(resolve))
       clearTimeout(terminate)
       store.close()
+      await log?.flush()
     }
   }
 }

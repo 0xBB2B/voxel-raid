@@ -47,15 +47,21 @@ jobs:
           done
           cd "$RUNNER_TEMP/dist"
           sha256sum compose.yaml *.tar.gz > SHA256SUMS
-      - name: 导入并验证服务和数据库
+      - name: 导入并验证服务、数据库和监控日志
         run: |
           set -euo pipefail
           docker load -i "$RUNNER_TEMP/dist/voxel-raid-linux-amd64.tar.gz"
           docker run --name raid-test --init --read-only --cap-drop ALL --security-opt no-new-privileges \
-            -p 127.0.0.1:2567:2567 -v raid-data:/game/db -d "$IMAGE:latest"
+            -p 127.0.0.1:2567:2567 -v raid-data:/game/db -v raid-logs:/game/log -d "$IMAGE:latest"
           trap 'docker logs raid-test && docker stop raid-test' EXIT
           curl -fsS --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:2567/health | grep -F '"ok":true'
           docker exec raid-test test -s /game/db/voxel-raid.sqlite
+          docker exec raid-test sh -ec '
+            for i in 1 2 3 4 5; do
+              if grep -q "\"connections\":0" /game/log/metrics-*.jsonl 2>/dev/null; then exit 0; fi
+              sleep 1
+            done
+            exit 1'
       - name: 公开发布镜像文件和校验值
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -74,6 +75,34 @@ test('服务只提供游戏页、健康检查和联机通道，拒绝错版和�
   assert.match(await (await connect(hello(code))).read('reject'),/队伍已满/)
   const team=await host.read('team',a=>a.players.length===4)
   assert.doesNotMatch(JSON.stringify(team),/secret|token|account|progress|revision/)
+})
+
+test('两名玩家的联机延迟按秒写入，断开后继续记录空闲状态，日志仅本机可读',async t=>{
+  const logDir=mkdtempSync(join(tmpdir(),'voxel-metrics-'))
+  const {connect,stop,url}=await launch(t,{logDir})
+  t.after(()=>rmSync(logDir,{recursive:true,force:true}))
+  const host=await connect(hello())
+  const {code}=await host.read('joined')
+  const guest=await connect(hello(code))
+  await guest.read('joined')
+  await delay(2150)
+  host.ws.close()
+  guest.ws.close()
+  await delay(2100)
+  assert.equal((await fetch(url+'/log/'+readdirSync(logDir)[0])).status,404)
+  await stop()
+  const names=readdirSync(logDir).sort()
+  const records=names.flatMap(name=>readFileSync(join(logDir,name),'utf8').trim().split('\n').map(line=>JSON.parse(line)))
+  assert.ok(records.length>=4)
+  const busy=records.find(record=>record.connections===2&&record.samples===2)
+  assert.ok(busy&&busy.avgLatencyMs>0&&busy.p99LatencyMs>=busy.avgLatencyMs)
+  assert.deepEqual(Object.keys(busy).sort(),['avgLatencyMs','connections','connectionsSinceStart','p99LatencyMs','samples','timestamp'])
+  const idle=records.at(-1)
+  assert.equal(idle.connections,0)
+  assert.equal(idle.connectionsSinceStart,2)
+  assert.equal(idle.samples,0)
+  assert.equal(idle.avgLatencyMs,null)
+  assert.equal(idle.p99LatencyMs,null)
 })
 
 test('公网战局由服务器运行，重连接回原席位，房主离开后队友继续，重启后每人只结算一次',async t=>{

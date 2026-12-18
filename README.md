@@ -179,7 +179,7 @@ npm run build
 npm start
 ```
 
-构建工具会把 Three.js、游戏代码、样式和许可声明一起打包进 `index.html`。本机服务默认监听 2567 端口，提供游戏首页、`/health` 健康检查和 `/ws` 联机通道。可通过 `HOST`、`PORT`、`MAX_ROOMS` 和 `DATABASE_PATH` 设置监听地址、端口、房间上限和 SQLite 文件。
+构建工具会把 Three.js、游戏代码、样式和许可声明一起打包进 `index.html`。本机服务默认监听 2567 端口，提供游戏首页、`/health` 健康检查和 `/ws` 联机通道。可通过 `HOST`、`PORT`、`MAX_ROOMS`、`DATABASE_PATH` 和 `LOG_DIR` 设置监听地址、端口、房间上限、SQLite 文件和监控日志目录。
 
 ## 发布游戏
 
@@ -203,12 +203,12 @@ for file in "$image" compose.yaml SHA256SUMS; do
 done
 sha256sum --check --ignore-missing SHA256SUMS
 docker load -i "$image"
-mkdir -m 700 db
+mkdir -p -m 700 db log
 docker compose up -d
 curl -fsS --retry 5 --retry-all-errors http://127.0.0.1:2567/health
 ```
 
-- 容器内的 Node.js 进程用 UID 和 GID 1000 运行。请确保该用户可读写 `compose.yaml` 旁边的 `db` 目录。SQLite 文件为 `db/voxel-raid.sqlite`，日志文件也在同一目录。容器重建会保留存档。备份时可在没有对局时停服，复制整个 `db` 目录再启动。
+- 容器内的 Node.js 进程用 UID 和 GID 1000 运行。请确保该用户可读写 `compose.yaml` 旁边的 `db` 和 `log` 目录。数据库 `db/voxel-raid.sqlite` 及其辅助文件都保存在 `db` 中。备份时可在没有对局时停服，复制整个 `db` 目录再启动。
 - Docker 只把游戏端口映射到本机。让同一台服务器上的 Caddy 将域名转发给游戏服务，外部网页通过 HTTPS 和加密的 WebSocket 连接。示例中的域名请换成自己的域名。
 
 ```caddyfile
@@ -218,4 +218,25 @@ raid.example.com {
 ```
 
 - 在线游戏中填写 `https://raid.example.com`。如使用其他设备访问局域网外的服务，确认该域名已指向服务器，且 HTTPS 可访问。
-- 更新时下载新镜像并校验，用 `docker load -i 文件名` 导入，再在原目录执行 `docker compose up -d`。房间和进行中的战斗保存在内存里，重启服务会结束当前房间。
+- 更新时下载新镜像并校验，用 `docker load -i 文件名` 导入，确认 `compose.yaml` 已挂载 `db` 和 `log` 两个目录，再在原目录执行 `docker compose up -d`。房间和进行中的战斗保存在内存里，重启服务会结束当前房间。
+
+### 查看联机监控
+
+在 `compose.yaml` 所在目录运行以下命令，可以查看最新文件的最后 5 条记录。
+
+```sh
+tail -n 5 "$(ls -t log/metrics-*.jsonl | head -n 1)"
+```
+
+服务器每秒写一行 JSON，按 UTC 小时分文件，例如 `log/metrics-2026-12-15T08.jsonl`。启动后首次写入和每次切换小时文件时，自动删除整份已满 30 天的监控日志。最早一条记录可能多保留不到一小时。日志只记录汇总数据，不含玩家姓名、地址和存档。
+
+| 字段 | 含义 |
+| --- | --- |
+| `timestamp` | 统计时间，使用 UTC |
+| `connections` | 当前已连接的 WebSocket 数量，包含正在加入房间的连接 |
+| `connectionsSinceStart` | 服务启动以来累计接入的连接数，重连也计入 |
+| `samples` | 本秒收到的有效心跳回包数 |
+| `avgLatencyMs` | 本秒回包的平均往返延迟，单位为毫秒 |
+| `p99LatencyMs` | 将本秒往返延迟从小到大排序，取第 99 百分位的值，单位为毫秒 |
+
+服务器每秒向各连接发一次心跳，按回包抵达的时间统计。本秒没有回包时，两项延迟都记为 `null`。

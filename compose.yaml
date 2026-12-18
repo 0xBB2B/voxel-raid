@@ -12,8 +12,10 @@ services:
       - "127.0.0.1:2567:2567"
     volumes:
       - ./db:/game/db
+      - ./log:/game/log
     environment:
       DATABASE_PATH: /game/db/voxel-raid.sqlite
+      LOG_DIR: /game/log
       MAX_ROOMS: "32"
     logging:
       driver: json-file
