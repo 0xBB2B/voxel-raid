@@ -238,7 +238,8 @@ export function unpack(p){
   return true
 }
 
-export function purchase(p,type,id,amount=1){
+// 预览与结算共用仓库排布检查，允许继续填满已有的弹药和医疗包堆叠。
+export function planPurchase(p,type,id,amount=1){
   if(!Number.isSafeInteger(amount)||amount<1)return false
   let item
   if(type==='gun'&&Number.isInteger(id)&&kits[id]?.price&&amount===1)item={type,id}
@@ -249,12 +250,18 @@ export function purchase(p,type,id,amount=1){
     item={type,id,count:amount}
   }else return false
   const cost=priceOf(item)
-  if(p.money<cost)return false
   const reserve=p.reserve.map(s=>({...s}))
   storeStock(reserve,item)
   if(!canStore(p,reserve))return false
-  p.reserve=reserve
-  p.money-=cost
+  const [w,h]=itemSize(item)
+  return {reserve,cost,slots:(reserve.length-p.reserve.length)*w*h}
+}
+
+export function purchase(p,type,id,amount=1){
+  const plan=planPurchase(p,type,id,amount)
+  if(!plan||p.money<plan.cost)return false
+  p.reserve=plan.reserve
+  p.money-=plan.cost
   return true
 }
 

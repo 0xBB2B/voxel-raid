@@ -42,7 +42,7 @@ export function homeContent(profile,map) {
         </button>
         <button data-action="start" class="start"><span>${startLabel(profile,'开始行动')}</span><svg viewBox="0 0 36 30" aria-hidden="true"><path d="M0 0h10l11 15-11 15H0l11-15ZM15 0h10l11 15-11 15H15l11-15Z"/></svg></button>
         <div class="lobby-doors">
-          <button class="shop-link" data-action="armory">${icon('vest')}补给商店</button>
+          <button class="shop-link" data-action="armory">${icon('market')}补给商店</button>
           <button class="shop-link team-link" data-action="coop">${icon('squad')}好友组队</button>
         </div>
       </div>

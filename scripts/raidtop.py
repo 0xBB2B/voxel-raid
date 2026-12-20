@@ -15,7 +15,11 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 
-WINDOWS = (60, 300, 900)
+HOUR = 3600
+DAY = 24 * HOUR
+WINDOWS = (60, 300, 900, HOUR, 3 * HOUR, 6 * HOUR, DAY, 3 * DAY, 7 * DAY, 30 * DAY)
+RANGES = ("1m", "5m", "15m", "1h", "3h", "6h", "24h", "3d", "7d", "30d")
+SHORTCUTS = "1234567890"
 LABELS = ("平均延迟", "P99 延迟", "当前连接", "累计连接")
 AVG, P99, ONLINE, TOTAL, TEXT, MUTED, GRID, ALERT = range(8)
 
@@ -44,13 +48,43 @@ def parse(line):
         return None
 
 
+def hour_start(stamp):
+    return int(stamp) // HOUR * HOUR
+
+
+def filename(stamp):
+    return time.strftime("metrics-%Y-%m-%dT%H.jsonl", time.gmtime(stamp))
+
+
+def minutes(records):
+    # 四个指标分别保留每分钟的峰值。没有回包的秒数不参与延迟统计。
+    result = {}
+    for record in records:
+        minute = int(record.timestamp) // 60
+        values = result.get(minute)
+        if values is None:
+            result[minute] = list(record[1:5])
+            continue
+        for i in range(4):
+            n = record[i + 1]
+            if n is not None and (values[i] is None or n > values[i]):
+                values[i] = n
+    return result
+
+
 class LogReader:
     def __init__(self, folder):
         self.folder = folder
-        self.records = deque(maxlen=max(WINDOWS))
+        self.records = deque(maxlen=2 * HOUR)
         self.cursor = None
         self.offset = 0
         self.error = ""
+        self.archives = {}
+        self.bounds = None
+        self.edge = []
+        self.pending = deque()
+        self.requested = 0
+        self.history_error = False
 
     def read(self, path):
         if path.is_symlink():
@@ -61,11 +95,8 @@ class LogReader:
             if self.cursor != key or info.st_size < self.offset:
                 self.cursor = key
                 self.offset = 0
-            # 只读足够覆盖 15 分钟的文件尾，未写完的最后一行留到下一次。
-            start = max(self.offset, info.st_size - 256 * 1024)
-            stream.seek(start)
-            if start > self.offset:
-                stream.readline()
+            # 按小时轮转，保留两份小时文件即可跨整点显示最近一小时。
+            stream.seek(self.offset)
             for line in stream:
                 if not line.endswith(b"\n"):
                     break
@@ -80,9 +111,9 @@ class LogReader:
             if self.cursor is None:
                 for path in sorted(self.folder.glob("metrics-????-??-??T??.jsonl"))[-2:]:
                     self.read(path)
-            hour = time.strftime("metrics-%Y-%m-%dT%H.jsonl", time.gmtime(now))
+            hour = filename(now)
             if self.cursor and self.cursor[0].name != hour:
-                previous = self.folder / time.strftime("metrics-%Y-%m-%dT%H.jsonl", time.gmtime(now - 3600))
+                previous = self.folder / filename(now - HOUR)
                 if previous.exists():
                     self.read(previous)
             self.read(self.folder / hour)
@@ -91,6 +122,65 @@ class LogReader:
                 self.error = "未找到日志目录"
         except OSError:
             self.error = "无法读取日志"
+
+    def select(self, seconds, end):
+        bounds = (hour_start(end - seconds + 1), hour_start(end)) if seconds > HOUR else None
+        if bounds == self.bounds:
+            return
+        self.bounds = bounds
+        self.pending.clear()
+        self.edge = []
+        self.history_error = False
+        if not bounds:
+            return
+        first, current = bounds
+        cutoff = current - max(WINDOWS)
+        self.archives = {h: data for h, data in self.archives.items() if h >= cutoff}
+        # 最近的文件优先。窗口起点所在的小时单独保留秒记录，以便精确排除窗口外的峰值。
+        for hour in range(current - HOUR, first - 1, -HOUR):
+            if hour == first or hour not in self.archives:
+                self.pending.append(hour)
+        self.requested = len(self.pending)
+
+    def backfill(self, budget=None):
+        deadline = time.monotonic() + budget if budget is not None else None
+        while self.pending:
+            hour = self.pending.popleft()
+            path = self.folder / filename(hour)
+            records = []
+            try:
+                if not path.is_symlink():
+                    with path.open("rb") as stream:
+                        for line in stream:
+                            if line.endswith(b"\n"):
+                                record = parse(line)
+                                if record and hour_start(record.timestamp) == hour:
+                                    records.append(record)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                self.history_error = True
+                continue
+            self.archives[hour] = minutes(records)
+            if hour == self.bounds[0]:
+                self.edge = records
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+
+    def series(self, seconds, end):
+        if seconds <= HOUR:
+            return history(self.records, seconds, end)
+        start = int(end) - seconds + 1
+        first, current = hour_start(start), hour_start(end)
+        offset = start // 60
+        rows = [(None,) * 4] * (int(end) // 60 - offset + 1)
+        for hour in range(first + HOUR, current, HOUR):
+            for minute, values in self.archives.get(hour, {}).items():
+                rows[minute - offset] = values
+        for records in (self.edge, self.records):
+            for minute, values in minutes(r for r in records if start <= r.timestamp <= end).items():
+                rows[minute - offset] = values
+        return list(zip(*rows))
 
 
 def history(records, seconds, end):
@@ -141,8 +231,14 @@ def value_text(value, metric):
     return f"{value:,.2f} ms" if metric < ONLINE else f"{value:,}"
 
 
-def clock(stamp):
-    return time.strftime("%H:%M:%S", time.gmtime(stamp))
+def clock(stamp, dated=False):
+    return time.strftime("%m-%d %H:%M" if dated else "%H:%M:%S", time.gmtime(stamp))
+
+
+def duration(span):
+    name = RANGES[span]
+    unit = {"m": "分钟", "h": "小时", "d": "天"}[name[-1]]
+    return f"最近 {name[:-1]} {unit}"
 
 
 def status(reader, now):
@@ -156,7 +252,7 @@ def status(reader, now):
     return "实时"
 
 
-def snapshot(reader, now):
+def snapshot(reader, now, span=None):
     state = status(reader, now)
     record = reader.records[-1] if reader.records else None
     stamp = clock(record.timestamp) + " UTC" if record else ""
@@ -165,6 +261,18 @@ def snapshot(reader, now):
         for index, name in enumerate(LABELS):
             print(f"{name}  {value_text(record[index + 1], index)}")
         print(f"有效回包  {record.samples} / 秒")
+    if span is not None:
+        seconds = WINDOWS[span]
+        end = record.timestamp if state == "实时" else now
+        reader.select(seconds, end)
+        reader.backfill()
+        print(f"{duration(span)}  {clock(end - seconds + 1, True)} — {clock(end, True)} UTC")
+        for i, values in enumerate(reader.series(seconds, end)):
+            peak = max((v for v in values if v is not None), default=None)
+            print(f"{LABELS[i]}峰值  {value_text(peak, i)}")
+        if reader.history_error:
+            print("部分历史日志无法读取")
+
 
 def cells(text):
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
@@ -184,7 +292,7 @@ def colors():
     return [curses.color_pair(i) for i in range(1, 9)]
 
 
-def card(put, x, y, w, h, metric, values, high, end):
+def card(put, x, y, w, h, metric, values, high, end, seconds, current):
     name = LABELS[metric]
     put(y, x, "╭" + "─" * (w - 2) + "╮", metric)
     put(y, x + 2, f" {name} ", metric, True)
@@ -194,7 +302,7 @@ def card(put, x, y, w, h, metric, values, high, end):
         put(row, x + w - 1, "│", metric)
 
     valid = [v for v in values if v is not None]
-    value = value_text(values[-1], metric)
+    value = value_text(current, metric)
     put(y + 1, x + 2, value, metric, True)
     if valid:
         summary = "本次启动" if metric == TOTAL else "峰值 " + value_text(max(valid), metric)
@@ -221,8 +329,12 @@ def card(put, x, y, w, h, metric, values, high, end):
     else:
         msg = "暂无心跳回包" if metric < ONLINE else "等待日志"
         put(top + height // 2, x + (w - cells(msg)) // 2, msg, MUTED)
-    put(y + h - 1, x + 2, " " + clock(end - len(values) + 1) + " ", MUTED)
-    put(y + h - 1, x + w - 12, " " + clock(end) + " ", MUTED)
+    start = end - seconds + 1
+    dated = int(start) // DAY != int(end) // DAY
+    left_time = " " + clock(start, dated) + " "
+    right_time = " " + clock(end, dated) + " "
+    put(y + h - 1, x + 2, left_time, MUTED)
+    put(y + h - 1, x + w - 2 - len(right_time), right_time, MUTED)
 
 
 def render(win, palette, reader, now, span, paused):
@@ -249,7 +361,8 @@ def render(win, palette, reader, now, span, paused):
     fresh = state == "实时"
     end = latest.timestamp if fresh else now
     seconds = WINDOWS[span]
-    series = history(reader.records, seconds, end)
+    series = reader.series(seconds, end)
+    current = latest[1:5] if fresh else (None,) * 4
     title = "▚  VOXEL RAID  /  raidtop" if cols >= 64 else "raidtop"
     put(0, 1, title, ONLINE, True)
     badge = "已暂停" if paused else state
@@ -259,11 +372,16 @@ def render(win, palette, reader, now, span, paused):
 
     count = latest.samples if fresh else "—"
     note = f"有效回包 {count}/s"
-    if cols >= 68 and fresh:
+    if reader.pending:
+        progress = 100 - math.ceil(len(reader.pending) * 100 / reader.requested)
+        note = f"读取历史 {progress}%"
+    elif reader.history_error:
+        note = "部分历史缺失"
+    elif cols >= 68 and fresh:
         note += "    每秒更新    " + ("联机监控" if latest.online else "暂无在线连接")
     put(1, 1, note, MUTED)
-    duration = f"最近 {seconds // 60} 分钟"
-    put(1, cols - 1 - cells(duration), duration, AVG)
+    period = duration(span)
+    put(1, cols - 1 - cells(period), period, AVG, True)
 
     columns = 2 if cols >= 62 else 1
     blocks = 4 // columns
@@ -276,12 +394,12 @@ def render(win, palette, reader, now, span, paused):
             y = 2 + (rows - 4) * row // blocks
             w = cols * (col + 1) // columns - x
             h = 2 + (rows - 4) * (row + 1) // blocks - y
-            card(put, x, y, w, h, i, values, limits[i], end)
+            card(put, x, y, w, h, i, values, limits[i], end, seconds, current[i])
     else:
         for i, values in enumerate(series):
             y = 2 + (rows - 3) * i // 4
             put(y, 1, LABELS[i], i, True)
-            value = value_text(values[-1], i)
+            value = value_text(current[i], i)
             put(y, 11, value, TEXT, True)
             if rows >= 15:
                 height = (rows - 3) // 4 - 2
@@ -295,38 +413,53 @@ def render(win, palette, reader, now, span, paused):
                            for n in peaks(values, cols - start - 1))
             put(y, start, bars, i)
 
-    x = 1
-    for i, label in enumerate(("1m", "5m", "15m")):
-        key = f"[{i + 1}] {label}" if cols >= 55 else f"[{i + 1}]"
-        put(rows - 1, x, key, ONLINE if span == i else MUTED, span == i)
-        x += len(key) + (2 if cols >= 55 else 1)
     action = "继续" if paused else "暂停"
-    keys = "空格 " + action + "   q 退出"
+    keys = "空格 " + action + "  q 退出"
+    available = cols - 3 - cells(keys)
+    for pattern in ("[{}] {} ", "{}:{} "):
+        tabs = [pattern.format(key, name) for key, name in zip(SHORTCUTS, RANGES)]
+        if len("".join(tabs)) <= available:
+            x = 1
+            for i, tab in enumerate(tabs):
+                put(rows - 1, x, tab, ONLINE if span == i else MUTED, span == i)
+                x += len(tab)
+            break
+    else:
+        put(rows - 1, 1, f"←→ [{SHORTCUTS[span]}] {RANGES[span]}", ONLINE, True)
     put(rows - 1, cols - 1 - cells(keys), keys, TEXT)
     win.refresh()
 
 
-def run(win, reader):
+def run(win, reader, span=0):
     try:
         curses.curs_set(0)
     except curses.error:
         pass
     palette = colors()
-    span, paused = 0, False
+    paused = False
+    next_poll = 0
+    now = time.time()
     while True:
-        start = time.monotonic()
-        if not paused:
+        if not paused and time.monotonic() >= next_poll:
             now = time.time()
             reader.poll(now)
+            next_poll = time.monotonic() + 1
+        end = reader.records[-1].timestamp if status(reader, now) == "实时" else now
+        reader.select(WINDOWS[span], end)
+        reader.backfill(.08)
         render(win, palette, reader, now, span, paused)
-        win.timeout(-1 if paused else max(1, round(1000 * (start + 1 - time.monotonic()))))
+        timeout = -1 if paused else max(1, round(1000 * (next_poll - time.monotonic())))
+        win.timeout(10 if reader.pending else timeout)
         key = win.getch()
         if key in (ord("q"), ord("Q"), 27):
             return
         if key in (ord(" "), ord("p")):
             paused = not paused
-        if ord("1") <= key <= ord("3"):
-            span = key - ord("1")
+            next_poll = 0
+        elif ord("0") <= key <= ord("9"):
+            span = SHORTCUTS.index(chr(key))
+        elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+            span = (span + (1 if key == curses.KEY_RIGHT else -1)) % len(WINDOWS)
 
 
 def main():
@@ -336,19 +469,21 @@ def main():
     parser = argparse.ArgumentParser(prog="raidtop", description="Voxel Raid 终端联机监控")
     parser.add_argument("--log-dir", type=Path, default=os.environ.get("LOG_DIR", base / "log"), help="监控日志目录")
     parser.add_argument("--once", action="store_true", help="打印当前指标后退出")
+    parser.add_argument("--window", choices=RANGES, help="打开指定时间范围，配合 --once 显示区间峰值")
     args = parser.parse_args()
+    span = RANGES.index(args.window) if args.window else None
     reader = LogReader(args.log_dir)
     if args.once or not sys.stdin.isatty() or not sys.stdout.isatty():
         now = time.time()
         reader.poll(now)
-        snapshot(reader, now)
+        snapshot(reader, now, span)
         return
     try:
         try:
             curses.setupterm()
         except curses.error:
             os.environ["TERM"] = "xterm-256color"
-        curses.wrapper(run, reader)
+        curses.wrapper(run, reader, span or 0)
     except KeyboardInterrupt:
         pass
 

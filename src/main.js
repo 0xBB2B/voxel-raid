@@ -62,7 +62,8 @@ function game(){
   link=new TeamLink(receiveTeam,profile)
   let raid=null,view=null,hud=null,report=null
   let screen='home',stack=[],then=0,accumulator=0,dirty=true
-  let quantity=30
+  const quantities={ammo:30,med:1}
+  let offer=0
   let gallery,caseButton,openingAt=null
   let hall,turn,exhibit,selection,shopTab='weapon'
   const browsing=()=>screen==='loot'||screen==='bag'||screen==='map'
@@ -112,7 +113,7 @@ function game(){
       stats:()=>panels.records(profile), help:()=>panels.guide(touch),
       settings:()=>panels.settings(profile,touch), maps:()=>panels.selectMap(profile),
       pause:()=>panels.pause(raid,link), stash:()=>panels.stash(profile,selection),
-      armory:()=>panels.armory(profile,shopTab,quantity),
+      armory:()=>panels.armory(profile,shopTab,quantities,offer),
       loadout:()=>panels.loadout(profile),gallery:()=>roomContent(profile),
       catalog:()=>panels.catalog(profile),
       loot:()=>panels.inventoryPanel(raid,true), bag:()=>panels.inventoryPanel(raid,false),
@@ -523,7 +524,9 @@ function game(){
       return open('catalog')
     }
     if(name==='armory'||name.startsWith('shop-')){
-      shopTab=name==='armory'?'weapon':name.split('-')[1]
+      const [,tab,index]=name.split('-')
+      shopTab=tab||'weapon'
+      offer=Number(index)||0
       if(screen==='stash'&&stack.at(-1)==='armory')return back()
       if(screen!=='armory')return open('armory')
       overlay.querySelector('.panel-body').scrollTop=0
@@ -626,7 +629,14 @@ function game(){
       notify((depot?'仓库':'背包')+'已扩容至 '+capacity+' 格')
       return syncKit()
     }
-    if(verb==='amount')quantity=i
+    if(verb==='offer'){
+      offer=i
+      return renderPanel()
+    }
+    if(verb==='amount'&&Object.hasOwn(quantities,level)){
+      quantities[level]=i
+      return renderPanel()
+    }
     if(['rounds','medkit','armor','gun'].includes(verb)){
       const type={rounds:'ammo',medkit:'med',armor:'gear',gun:'gun'}[verb]
       const id=type==='gear'?key:type==='med'?0:i

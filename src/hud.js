@@ -33,7 +33,7 @@ const markup=(r,touch)=>`
     <div class="hud-bag">${icon('pack')}<strong id="slots"></strong>${keycap('Tab')}<span>${coin}<b id="value"></b></span></div>
     <div class="hud-armor">${Object.keys(armor).filter(slot=>r.player.gear[slot].level).map(slot=>
       `<span style="color:${tiers[r.player.gear[slot].level-1][1]}">${icon(slot)}${armor[slot].name} <b id="${slot}"></b></span>`).join('')}</div>
-    <div class="health">${icon('med')}<b id="health-value"></b>${bar('hp')}</div>
+    <div class="health">${icon('health')}<b id="health-value"></b>${bar('hp')}</div>
     <div class="stamina">${bar('run')}</div>
   </div>
   <div id="meds">${keycap('H')}${icon('med')}<b id="doses"></b></div>

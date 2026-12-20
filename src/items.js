@@ -34,6 +34,16 @@ export function itemArt(name) {
   return `<svg class="loot-art" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">${material[name]}</svg>`
 }
 
+export const medArt=`<svg class="gear-art med-art" viewBox="0 0 32 26" shape-rendering="crispEdges" aria-hidden="true">
+  ${sprite([[10,1,12,2,dark],[10,2,3,5,steel],[19,2,3,5,steel],[12,1,8,1,gleam],
+    [3,6,26,18,dark],[1,10,30,11,dark],[2,11,28,9,'#843437'],[4,5,24,16,'#ae3f37'],
+    [5,6,22,12,'#ed6048'],[6,5,20,2,'#ff9871'],[5,9,22,2,'#8a302d'],[7,6,3,15,steel],
+    [22,6,3,15,steel],[7,10,3,3,gleam],[22,10,3,3,gleam],[10,11,12,10,'#c64c3d'],
+    [10,11,12,1,'#ff8a61'],[5,21,22,2,'#6e3233'],[6,22,4,2,dark],[22,22,4,2,dark]])}
+  <g transform="rotate(-36 16 15)"><rect x="10" y="12" width="12" height="6" rx="1" fill="#fff0c4"/>
+    <path fill="#e6ab76" d="M14 13h4v4h-4zM11 14h1v2h-1zM20 14h1v2h-1z"/></g>
+</svg>`
+
 export const ammoArt=`<svg class="gear-art" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">
   ${[2,8,14].map(x=>sprite([[x,4,4,13,dark],[x+1,2,2,3,'currentColor'],[x,4,4,7,'currentColor'],
     [x,5,1,5,'white'],[x,12,4,4,steel],[x,12,1,4,gleam],[x,17,4,1,'currentColor']])).join('')}
